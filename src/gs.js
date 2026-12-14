@@ -11,10 +11,10 @@ var TIMEZONE = 'Africa/Cairo';
 // التابات اللي في الشيت (+ تاب لكل خادم بيتعمل لوحده)
 var SHEETS = {
   bookings: { name: 'Confirmed', old: 'الحجوزات', cols: BOOK_COLS,
-    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','المنطقة','الإبراشية','المواصلات','وسيلة الدفع','السعر','المدفوع','الحالة','سجّله','المرتجع','سبب الإلغاء','آخر تعديل','عدّله'],
-    text: ['A:A', 'B:B', 'D:D', 'O:O'] },
+    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','المنطقة','الإبراشية','المواصلات','وسيلة الدفع','السعر','المدفوع','الحالة','سجّله','المرتجع','سبب الإلغاء','آخر تعديل','عدّله','الحضور (ركب/دخل)','سجّل الحضور'],
+    text: ['A:A', 'B:B', 'D:D', 'O:O', 'Q:Q'] },
   users: { name: 'Users', old: 'المستخدمين', cols: USER_COLS,
-    head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'],
+    head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة','تسجيل الحضور'],
     text: ['E:F', 'H:H'] },
   log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] }
 };
@@ -22,7 +22,7 @@ var OLD_BOOK_HEAD_MARK = 'السن'; // لو العمود ده موجود يبق
 
 var CELL_MAPS = (function () {
   var region = { all: 'كل المناطق' }; REGIONS.forEach(function (r) { region[r.k] = r.n; });
-  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, active: { 'true': 'نعم', 'false': 'لا' } };
+  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, active: { 'true': 'نعم', 'false': 'لا' }, checkin: { 'true': 'نعم', 'false': 'لا' } };
 })();
 
 function toCell_(k, v) {
@@ -33,6 +33,7 @@ function toCell_(k, v) {
 function fromCell_(k, v) {
   if (v instanceof Date) v = Utilities.formatDate(v, TIMEZONE, 'yyyy-MM-dd HH:mm');
   if (k === 'region' && (v === 'القاهرة' || v === 'الجيزة')) return 'cairo'; // المنطقتين اتدمجوا
+  if (k === 'checkin') return v === true || v === 'نعم' || v === 'true';
   var m = CELL_MAPS[k];
   if (m) for (var x in m) if (m[x] === v) return k === 'active' ? x === 'true' : x;
   if (k === 'active') return !(v === false || v === 'لا');
@@ -84,11 +85,11 @@ function servantTab_(u) {
   if (!found) {
     try { found = ss.insertSheet(name); } catch (e) { found = ss.insertSheet(name + ' (' + u.username + ')'); }
     found.setRightToLeft(true); found.setFrozenRows(1);
-    found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:P,"select * where ' + key + '",1)');
-    found.getRange(1, 1, 1, BOOK_COLS.length).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
   } else if (found.getName() !== name) {
     try { found.setName(name); } catch (e) {}
   }
+  found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:R,"select * where ' + key + '",1)');
+  found.getRange(1, 1, 1, BOOK_COLS.length).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
 }
 
 /* تاب Money: فلوس كل خادم (بنك / أورنج كاش / الإجمالي) + المرتجعات لوحدها (مش بتتخصم — بترجع بعدين)
@@ -204,7 +205,7 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 /* شغّلها من محرر Apps Script: أول مرة، وبعد أي تحديث بيغيّر شكل الشيت (آمنة تتشغل أكتر من مرة) */
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  Object.keys(SHEETS).forEach(sheet_);
+  Object.keys(SHEETS).forEach(function (t) { var sh = sheet_(t); styleHead_(sh, SHEETS[t]); if (t === 'users') { try { sh.hideColumns(5, 2); } catch (e) {} } });
   var s = GS.getSettings();
   if (!s || !s.title) GS.setSettings(DEFAULT_SETTINGS);
   var created = Core(GS).ensureAdmin(ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME);

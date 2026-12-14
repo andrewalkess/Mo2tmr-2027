@@ -29,7 +29,8 @@ const I = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
   down: '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>',
-  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>'
 };
 const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
@@ -139,8 +140,8 @@ async function start() {
 /* ---------------- nav / routing ---------------- */
 function views() {
   return isAdmin()
-    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']]
-    : [['add', 'حجز جديد', 'plus'], ['bookings', 'حجوزاتي', 'list'], ['account', 'حسابي', 'user']];
+    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['checkin', 'الحضور', 'check'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']]
+    : [['add', 'حجز جديد', 'plus'], ['bookings', 'حجوزاتي', 'list']].concat(S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
 }
 function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span></a>`).join(''); }
 function route() {
@@ -151,7 +152,7 @@ function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (sv ? 'servants' : v)));
   const m = $('#main'); m.innerHTML = '';
   if (sv) { vServant(m, sv); window.scrollTo(0, 0); return; }
-  ({ servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
+  ({ checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -173,6 +174,7 @@ function vDash(m) {
     <div class="card kpi"><span>حجوزات مؤكدة</span><b>${fmt(st.confirmed)}</b><small>${capTotal ? 'من ' + fmt(capTotal) + ' مكان' : 'من غير حد أقصى'}</small></div>
     <div class="card kpi"><span>قائمة الانتظار</span><b style="color:var(--warn)">${fmt(st.waitlist)}</b><small>بتتأكد لوحدها لما يفضى مكان</small></div>
     <div class="card kpi"><span>محتاجين باص</span><b style="color:var(--pri)">${fmt(st.bus)}</b><small>${fmt(st.self)} من غير باص · ${fmt(st.cancelled)} ملغي</small></div>
+    ${st.busIn || st.selfIn ? `<div class="card kpi"><span>الحضور</span><b style="color:var(--ok)">${fmt(st.busIn + st.selfIn)}</b><small>🚌 ركب ${fmt(st.busIn)} من ${fmt(st.bus)} · 🏠 دخل ${fmt(st.selfIn)} من ${fmt(st.self)}</small></div>` : ''}
     <div class="card kpi"><span>المرتجعات</span><b style="color:var(--bad)">${fmt(st.refund)}</b><small>${fmt(st.refundCount)} حجز ملغي اترجعله فلوس</small></div>
     <div class="card kpi"><span>المبالغ المحصلة</span><b>${fmt(st.paid)}</b><small>بنك ${fmt(st.payBank)} · أورنج كاش ${fmt(st.payOrange)}</small></div>
   </div>
@@ -227,7 +229,7 @@ function vBookings(m) {
     const rows = list.slice(f.page * PAGE, f.page * PAGE + PAGE);
     $('#tb').innerHTML = rows.length ? rows.map(b => `<tr data-id="${esc(b.id)}" class="is-${b.status}" style="cursor:pointer">
       <td class="code">${esc(b.id)}</td><td><b>${esc(b.name)}</b></td><td class="num"><span dir="ltr">${esc(b.phone)}</span></td><td>${esc(b.church)}</td><td>${regionTag(b.region)}</td>
-      <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.paid)}<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${busTag(b.bus)}${payTag(b.pay)}</div></td><td>${pill(b.status)}${b.refund ? `<div class="small" style="color:var(--bad);margin-top:2px">مرتجع ${fmt(b.refund)} ج</div>` : ''}</td>
+      <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.paid)}<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${busTag(b.bus)}${payTag(b.pay)}</div></td><td>${pill(b.status)}${b.refund ? `<div class="small" style="color:var(--bad);margin-top:2px">مرتجع ${fmt(b.refund)} ج</div>` : ''}${b.checkinAt ? `<div class="small" style="color:var(--ok);margin-top:2px">✓ ${b.bus === 'bus' ? 'ركب' : 'دخل'}</div>` : ''}</td>
       ${adm ? `<td>${esc(userName(b.servant))}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button>${b.status === 'cancelled' ? '<button class="btn sm" data-a="restore">استرجاع</button>' : '<button class="btn sm" data-a="cancel">إلغاء</button>'}</div></td>` : ''}</tr>`).join('')
       : `<tr><td colspan="9" class="empty">${S.bookings.length ? 'مفيش نتايج للبحث ده' : 'لسه مفيش حجوزات'}</td></tr>`;
     const act = list.filter(b => b.status !== 'cancelled'), paid = list.reduce((a, b) => a + b.paid, 0), tot = act.reduce((a, b) => a + b.price, 0);
@@ -432,7 +434,7 @@ function vUsers(m) {
   m.innerHTML = head('المستخدمين', 'الخدام والأدمن اللي بيدخلوا النظام', `<button class="btn pri" id="nu">${ico('plus')}إضافة خادم</button>`) +
   `<div class="tbl"><table class="stack"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>المنطقة</th><th>الحجوزات</th><th>الفلوس اللي حصّلها</th><th>الحالة</th><th></th></tr></thead><tbody>
   ${S.users.map(u => `<tr data-u="${esc(u.username)}"><td>${u.role === 'servant' ? `<a href="#s-${esc(u.username)}" style="color:inherit"><b>${esc(u.name)}</b></a>` : `<b>${esc(u.name)}</b>`}</td><td><span dir="ltr">${esc(u.username)}</span></td><td>${ROLE[u.role]}</td><td>${u.role === 'admin' ? 'كل المناطق' : u.region && u.region !== 'all' ? regionTag(u.region) : '<span style="color:var(--bad)">مش متحددة</span>'}</td><td class="num">${fmt(cnt[u.username] || 0)}</td><td class="num">${fmt(money[u.username] || 0)} ج<div class="small mut">بنك ${fmt(money[u.username + '|bank'] || 0)} · أورنج ${fmt(money[u.username + '|orange'] || 0)}</div></td>
-  <td>${u.active ? '<span class="pill confirmed">نشط</span>' : '<span class="pill off">موقوف</span>'}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button><button class="btn sm" data-a="pw">كلمة السر</button></div></td></tr>`).join('')}
+  <td>${u.active ? '<span class="pill confirmed">نشط</span>' : '<span class="pill off">موقوف</span>'}${u.role !== 'admin' && u.checkin ? ' <span class="pill bus">الحضور</span>' : ''}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button><button class="btn sm" data-a="pw">كلمة السر</button></div></td></tr>`).join('')}
   </tbody></table></div>`;
   $('#nu').onclick = () => userDlg(null);
   $('tbody', m).addEventListener('click', e => {
@@ -452,17 +454,18 @@ function userDlg(u) {
       ${isNew ? `<label class="f">كلمة السر<span style="display:flex;gap:8px"><input name="password" dir="ltr" value="${randPw()}"><button type="button" class="btn sm" id="gp" style="min-height:46px">جديدة</button></span></label>` : ''}
       <label class="f">الصلاحية<select name="role" ${self ? 'disabled' : ''}><option value="servant" ${u.role === 'servant' ? 'selected' : ''}>خادم — يسجّل بس</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>أدمن — يتحكم في كل حاجة</option></select></label>
       <label class="f" id="regWrap">منطقة الخادم<small>الخادم بيسجّل في المنطقة دي بس، ومش بيختارها</small><select name="region"><option value="">اختار المنطقة…</option>${S.regions.map(r => `<option value="${r.k}" ${u.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select></label>
+      ${self ? '' : `<label class="switch full" id="ciWrap"><input type="checkbox" name="checkin" ${u.checkin ? 'checked' : ''}><span class="knob"></span>يقدر يسجّل الحضور يوم المؤتمر (ركوب الباص / دخول البيت)</label>`}
       ${isNew || self ? '' : `<label class="switch full"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}><span class="knob"></span>الحساب نشط (لو قفلته مش هيقدر يدخل)</label>`}
       <div class="full" id="um"></div></form>`,
     foot: `<button class="btn pri" id="uSave">${isNew ? 'إضافة' : 'حفظ'}</button><button class="btn" id="uX">رجوع</button>` });
   $('#uX', m.el).onclick = m.close;
-  const roleSel = $('[name=role]', m.el), syncRole = () => { $('#regWrap', m.el).hidden = roleSel.value === 'admin'; };
+  const roleSel = $('[name=role]', m.el), syncRole = () => { $('#regWrap', m.el).hidden = roleSel.value === 'admin'; if ($('#ciWrap', m.el)) $('#ciWrap', m.el).hidden = roleSel.value === 'admin'; };
   roleSel.onchange = syncRole; syncRole();
   $('#gp', m.el) && ($('#gp', m.el).onclick = () => { $('[name=password]', m.el).value = randPw(); });
   $('#uSave', m.el).onclick = e => {
     const f = $('#uf', m.el), d = formData(f);
     if ((self ? 'admin' : d.role) === 'servant' && !d.region) { $('#um', m.el).innerHTML = '<div class="msg bad">اختار منطقة الخادم</div>'; return; }
-    const body = { isNew, username: isNew ? d.username : u.username, name: d.name, role: self ? 'admin' : d.role, region: d.region, password: d.password, active: isNew || self ? true : !!$('[name=active]', f).checked };
+    const body = { isNew, username: isNew ? d.username : u.username, name: d.name, role: self ? 'admin' : d.role, region: d.region, password: d.password, active: isNew || self ? true : !!$('[name=active]', f).checked, checkin: self ? true : !!($('[name=checkin]', f) || {}).checked };
     busy(e.currentTarget, async () => {
       try {
         await api('userSave', body); m.close(); await reload();
@@ -491,6 +494,79 @@ function credDlg(name, user, pw) {
   $('#wa', m.el).href = 'https://wa.me/?text=' + encodeURIComponent(txt);
   $('#cX', m.el).onclick = m.close;
   $('#cp', m.el).onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); } catch (e) { toast('انسخ النص يدوي', 'bad'); } };
+}
+
+/* ---------------- الحضور: ركوب الباص / دخول البيت ---------------- */
+const CI = { tab: 'bus', q: '', region: '', list: [], timer: null, busy: {} };
+function vCheckin(m) {
+  m.innerHTML = head('الحضور', 'دوّر بالسيريال أو الاسم أو الموبايل، ودوس على الزرار',
+    `<button class="btn" id="ciRf">${ico('refresh')}تحديث</button>`) +
+  `<div class="citabs" role="tablist">
+     <button data-t="bus" class="${CI.tab === 'bus' ? 'on' : ''}">🚌 تركيب الباص <span id="ciBusN"></span></button>
+     <button data-t="self" class="${CI.tab === 'self' ? 'on' : ''}">🏠 دخول البيت <span id="ciSelfN"></span></button>
+   </div>
+   <div class="tools" style="margin-top:14px">
+     <div class="search" style="flex:3 1 260px">${ico('search')}<input id="ciQ" placeholder="سيريال أو اسم أو موبايل" value="${esc(CI.q)}" autocomplete="off" inputmode="search" style="font-size:18px;min-height:54px"></div>
+     <select id="ciR"><option value="">كل المناطق</option>${S.regions.map(r => `<option value="${r.k}" ${CI.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select>
+     <select id="ciS"><option value="">الكل</option><option value="no">لسه</option><option value="yes">خلاص</option></select>
+   </div>
+   <div id="ciBar" class="cibar"></div>
+   <div id="ciList"><div class="empty"><span class="spin"></span></div></div>`;
+  const draw = () => {
+    const q = CI.q.trim().toLowerCase(), qd = q.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)), st = $('#ciS').value;
+    const inTab = CI.list.filter(b => (CI.tab === 'bus' ? b.bus === 'bus' : b.bus !== 'bus') && (!CI.region || b.region === CI.region));
+    const done = inTab.filter(b => b.checkinAt).length;
+    $('#ciBar').innerHTML = `<div class="row"><b>${CI.tab === 'bus' ? 'ركبوا' : 'دخلوا'} ${fmt(done)} من ${fmt(inTab.length)}</b><span class="mut">فاضل ${fmt(inTab.length - done)}</span></div><div class="bar"><i style="width:${inTab.length ? done / inTab.length * 100 : 0}%;background:var(--ok)"></i></div>`;
+    const nb = CI.list.filter(b => b.bus === 'bus'), ns = CI.list.filter(b => b.bus !== 'bus');
+    $('#ciBusN').textContent = `${fmt(nb.filter(b => b.checkinAt).length)}/${fmt(nb.length)}`;
+    $('#ciSelfN').textContent = `${fmt(ns.filter(b => b.checkinAt).length)}/${fmt(ns.length)}`;
+    // البحث بيدوّر في الكل (لو حد في التاب التاني بيظهر برضه مع تنبيه)
+    let rows = q ? CI.list.filter(b => b.id === qd || b.phone.includes(qd) || b.name.toLowerCase().includes(q)) : inTab;
+    if (q && CI.region) rows = rows.filter(b => b.region === CI.region);
+    if (st) rows = rows.filter(b => st === 'yes' ? b.checkinAt : !b.checkinAt);
+    rows = rows.slice().sort((a, b) => (!!a.checkinAt - !!b.checkinAt) || (q ? (a.id === qd ? -1 : b.id === qd ? 1 : 0) : 0) || Number(a.id) - Number(b.id)).slice(0, 80);
+    $('#ciList').innerHTML = rows.length ? rows.map(b => {
+      const isBus = b.bus === 'bus', other = (CI.tab === 'bus') !== isBus;
+      return `<div class="ci ${b.checkinAt ? 'done' : ''}" data-id="${esc(b.id)}">
+        <div class="ser">${esc(b.id)}</div>
+        <div class="who"><b>${esc(b.name)}</b><div class="small mut">${esc(b.church)} · ${regionTag(b.region)} · <span dir="ltr">${esc(b.phone)}</span></div>
+          ${other ? `<div class="small" style="color:var(--warn);font-weight:700">${isBus ? 'حاجز باص' : 'حاجز من غير باص'}</div>` : ''}
+          ${b.checkinAt ? `<div class="small" style="color:var(--ok)">✓ ${isBus ? 'ركب' : 'دخل'} ${esc(b.checkinAt.slice(11) || b.checkinAt)}${b.checkinBy ? ' — ' + esc(b.checkinBy) : ''}</div>` : ''}</div>
+        <div class="act">${b.checkinAt ? (isAdmin() ? `<button class="btn sm" data-a="undo">تراجع</button>` : '<span class="pill confirmed">✓</span>')
+          : `<button class="btn pri cibtn" data-a="in">${isBus ? '🚌 ركب' : '🏠 دخل'}</button>`}</div></div>`;
+    }).join('') + (rows.length === 80 ? '<p class="small mut" style="text-align:center">بيظهر أول 80 — دوّر عشان توصل أسرع</p>' : '')
+      : `<div class="empty">${CI.list.length ? 'مفيش حد بالبحث ده' : 'مفيش حجوزات'}</div>`;
+  };
+  const load = async (btn) => {
+    await busy(btn, async () => { try { CI.list = (await api('checkinData')).list; draw(); } catch (e) { $('#ciList').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; } });
+  };
+  $$('.citabs button', m).forEach(b => b.onclick = () => { CI.tab = b.dataset.t; $$('.citabs button', m).forEach(x => x.classList.toggle('on', x === b)); draw(); $('#ciQ').focus(); });
+  $('#ciQ').oninput = e => { CI.q = e.target.value; draw(); };
+  $('#ciQ').onkeydown = e => { if (e.key === 'Enter') { const b = $('#ciList [data-a=in]'); if (b && $$('#ciList .ci').length === 1) b.click(); } };
+  $('#ciR').onchange = e => { CI.region = e.target.value; draw(); };
+  $('#ciS').onchange = draw;
+  $('#ciRf').onclick = e => load(e.currentTarget);
+  $('#ciList').addEventListener('click', async e => {
+    const a = e.target.closest('button[data-a]'); if (!a) return;
+    const id = a.closest('.ci').dataset.id, b = CI.list.find(x => x.id === id); if (!b || CI.busy[id]) return;
+    CI.busy[id] = 1;
+    try {
+      if (a.dataset.a === 'in') {
+        b.checkinAt = 'جاري…'; draw(); // يظهر على طول
+        const r = await api('checkin', { id });
+        b.checkinAt = r.checkinAt; b.checkinBy = r.checkinBy;
+        toast(r.already ? `${r.name} اتسجل قبل كده (${r.checkinAt} — ${r.checkinBy})` : `✓ ${r.name}`, r.already ? 'bad' : 'ok');
+        CI.q = ''; $('#ciQ').value = ''; $('#ciQ').focus();
+      } else if (await ask('تراجع عن الحضور؟', `${b.name} هيرجع «لسه».`, 'تراجع', 'bad')) {
+        await api('uncheck', { id }); b.checkinAt = ''; b.checkinBy = ''; toast('اتلغى تسجيل الحضور');
+      }
+    } catch (x) { if (b.checkinAt === 'جاري…') b.checkinAt = ''; toast(x.message, 'bad'); }
+    finally { delete CI.busy[id]; draw(); }
+  });
+  load();
+  clearInterval(CI.timer);
+  CI.timer = setInterval(() => { if (!document.hidden && location.hash === '#checkin' && !Object.keys(CI.busy).length) api('checkinData').then(d => { CI.list = d.list; draw(); }).catch(() => {}); }, 30000);
+  $('#ciQ').focus();
 }
 
 /* ---------------- servants (admin) ---------------- */
@@ -605,7 +681,7 @@ function vAccount(m) {
 /* ---------------- export ---------------- */
 function exportXlsx(only, label) {
   if (!window.XLSX) { toast('ثانية واحدة… المكتبة لسه بتحمل', 'bad'); return; }
-  const row = b => ({ 'السيريال': Number(b.id), 'تاريخ التسجيل': b.createdAt, 'الاسم': b.name, 'الموبايل': b.phone, 'المنطقة': regionName(b.region), 'الإبراشية': b.church, 'المواصلات': BUS[b.bus] || '', 'وسيلة الدفع': PAY[b.pay] || '', 'السعر': b.price, 'المدفوع': b.paid, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'المرتجع': b.refund || 0, 'سبب الإلغاء': b.cancelReason });
+  const row = b => ({ 'السيريال': Number(b.id), 'تاريخ التسجيل': b.createdAt, 'الاسم': b.name, 'الموبايل': b.phone, 'المنطقة': regionName(b.region), 'الإبراشية': b.church, 'المواصلات': BUS[b.bus] || '', 'وسيلة الدفع': PAY[b.pay] || '', 'السعر': b.price, 'المدفوع': b.paid, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'المرتجع': b.refund || 0, 'سبب الإلغاء': b.cancelReason, 'الحضور': b.checkinAt ? (b.bus === 'bus' ? 'ركب ' : 'دخل ') + b.checkinAt : '' });
   const all = (Array.isArray(only) ? only : S.bookings).slice().sort((a, b) => Number(a.id) - Number(b.id));
   const wb = XLSX.utils.book_new();
   const add = (name, list) => { const ws = XLSX.utils.json_to_sheet(list.map(row)); ws['!cols'] = [8, 16, 26, 14, 16, 24, 12, 12, 8, 8, 8, 16, 8, 24].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };

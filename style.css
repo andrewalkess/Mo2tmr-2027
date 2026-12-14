@@ -193,3 +193,12 @@ a.srv .row{display:flex;justify-content:space-between;font-size:14px;color:var(-
 .lastok .ser{text-align:center;border:2px solid var(--ink);border-radius:10px;padding:2px 14px;background:var(--card)}
 .lastok .ser small{display:block;font-size:11px;color:var(--mut)}.lastok .ser b{font-size:30px;line-height:1.1}
 .recent{display:grid;grid-template-columns:3em minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.citabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.citabs button{min-height:58px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-size:17px;font-weight:800;color:var(--mut)}
+.citabs button.on{border-color:var(--ink);color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,var(--card))}
+.citabs button span{font-weight:600;font-size:14px;margin-inline-start:6px}
+.cibar{margin:4px 0 12px}.cibar .row{display:flex;justify-content:space-between;font-size:15px}.cibar .bar{height:12px}
+.ci{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.ci .ser{font-size:22px;font-weight:800;text-align:center;color:var(--mut)}
+.ci.done{opacity:.62}.ci.done .ser{color:var(--ok)}
+.cibtn{min-width:104px;min-height:52px;font-size:17px}

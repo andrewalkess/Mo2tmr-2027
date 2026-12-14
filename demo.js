@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v9';
+  var KEY = 'confDemo_v10';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
@@ -29,7 +29,7 @@ var Demo = (function () {
     var c = Core(A);
     c.ensureAdmin('admin', 'admin123');
     var srv = [['mina', 'مينا عادل', 'cairo'], ['george', 'جورج سمير', 'cairo'], ['marco', 'ماركو نبيل', 'cairo'], ['peter', 'بيتر رامي', 'bahary'], ['kirollos', 'كيرلس عماد', 'bahary'], ['abanoub', 'أبانوب فادي', 'qebly']];
-    srv.forEach(function (s) { db.users.push({ username: s[0], name: s[1], role: 'servant', region: s[2], passHash: '', salt: 'x', active: true, createdAt: now() }); db.users[db.users.length - 1].passHash = hash('x123456'); });
+    srv.forEach(function (s) { db.users.push({ username: s[0], name: s[1], role: 'servant', region: s[2], passHash: '', salt: 'x', active: true, createdAt: now(), checkin: s[0] === 'george' }); db.users[db.users.length - 1].passHash = hash('x123456'); });
     var first = ['مينا','مارك','بيشوي','كيرلس','أبانوب','جون','ديفيد','مايكل','بولا','فادي','رامي','يوسف','مارينا','مريم','كاترين','ساندرا','نرمين','مونيكا','فيبي','إيريني','دميانة','ماريا'];
     var last = ['عادل','سمير','نبيل','فايز','رأفت','جرجس','حنا','منير','وجيه','شكري','لمعي','صبحي','عزيز','بشرى'];
     var churches = { cairo: ['مارجرجس بشبرا','العذراء بالزيتون','مارمرقس بمصر الجديدة'], giza: ['العذراء بفيصل','مارمينا بالهرم'], bahary: ['مارجرجس بطنطا','العذراء بالمنصورة','الملاك بدمنهور'], qebly: ['مارجرجس بأسيوط','العذراء بالمنيا','الأنبا شنودة بسوهاج'] };
