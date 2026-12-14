@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v1';
+  var KEY = 'confDemo_v2';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
@@ -45,7 +45,7 @@ var Demo = (function () {
           name: f + ' ' + last[Math.floor(rnd() * last.length)] + ' ' + last[Math.floor(rnd() * last.length)],
           phone: '01' + ['0', '1', '2', '5'][Math.floor(rnd() * 4)] + String(10000000 + Math.floor(rnd() * 89999999)),
           church: churches[r][Math.floor(rnd() * churches[r].length)], region: r, age: 17 + Math.floor(rnd() * 12), gender: fem ? 'f' : 'm',
-          paid: paid, status: st, notes: '', servant: by[r][Math.floor(rnd() * by[r].length)], updatedAt: '', updatedBy: '', cancelReason: st === 'cancelled' ? 'اعتذر' : '' });
+          paid: paid, bus: rnd() < 0.7 ? 'bus' : 'self', status: st, notes: '', servant: by[r][Math.floor(rnd() * by[r].length)], updatedAt: '', updatedBy: '', cancelReason: st === 'cancelled' ? 'اعتذر' : '' });
       }
     });
     db.log.push({ at: now(), user: 'admin', action: 'بداية وضع التجربة', target: '', details: 'بيانات تجريبية' });

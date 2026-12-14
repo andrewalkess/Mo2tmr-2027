@@ -10,7 +10,8 @@ var REGIONS = [
 ];
 var STATUS = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'ملغي' };
 var ROLES = { admin: 'أدمن', servant: 'خادم' };
-var BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason'];
+var BUS = { bus: 'باص', self: 'من غير باص' };
+var BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus'];
 var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt'];
 var LOG_COLS  = ['at','user','action','target','details'];
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, caps: { cairo: 0, giza: 0, bahary: 0, qebly: 0 } };
@@ -48,6 +49,7 @@ function Core(A) {
       b.id = String(b.id); b.phone = coreNormPhone(b.phone); b.paid = Number(b.paid) || 0;
       b.age = (b.age === '' || b.age == null) ? '' : (Number(b.age) || '');
       if (!STATUS[b.status]) b.status = 'confirmed';
+      if (!BUS[b.bus]) b.bus = '';
       return b;
     });
   }
@@ -71,12 +73,14 @@ function Core(A) {
       name: str(d.name, 120), phone: coreNormPhone(d.phone), church: str(d.church, 120), region: str(d.region, 20),
       age: (d.age === '' || d.age == null) ? '' : Math.round(Number(d.age)) || '',
       gender: d.gender === 'f' ? 'f' : (d.gender === 'm' ? 'm' : ''),
-      paid: Math.max(0, Math.round(Number(d.paid) || 0)), notes: str(d.notes, 500)
+      paid: Math.max(0, Math.round(Number(d.paid) || 0)), notes: str(d.notes, 500),
+      bus: BUS[d.bus] ? d.bus : ''
     };
     if (b.name.length < 3) err('اكتب اسم الشاب بالكامل');
     if (!/^01[0125]\d{8}$/.test(b.phone)) err('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     if (!b.church) err('اكتب اسم الكنيسة');
     if (!REGIONS.some(function (r) { return r.k === b.region; })) err('اختار المنطقة');
+    if (!b.bus) err('اختار المواصلات: باص ولا من غير باص');
     return b;
   }
   function dup(list, phone, exceptId) {
@@ -85,11 +89,11 @@ function Core(A) {
   }
   function nextId(list) { var m = 1000; list.forEach(function (b) { var n = Number(b.id); if (n > m) m = n; }); return String(m + 1); }
   function stats(list) {
-    var s = { total: 0, confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, regions: {} };
-    REGIONS.forEach(function (r) { s.regions[r.k] = { confirmed: 0, waitlist: 0, cancelled: 0, paid: 0 }; });
+    var s = { total: 0, confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, bus: 0, self: 0, regions: {} };
+    REGIONS.forEach(function (r) { s.regions[r.k] = { confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, bus: 0, self: 0 }; });
     list.forEach(function (b) {
       var r = s.regions[b.region]; s[b.status]++; if (r) r[b.status]++;
-      if (b.status !== 'cancelled') { s.total++; s.paid += b.paid; if (r) r.paid += b.paid; }
+      if (b.status !== 'cancelled') { s.total++; s.paid += b.paid; if (r) r.paid += b.paid; if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } }
     });
     return s;
   }
@@ -263,7 +267,7 @@ var TIMEZONE = 'Africa/Cairo';
 
 var SHEETS = {
   bookings: { name: 'الحجوزات', cols: BOOK_COLS,
-    head: ['رقم الحجز','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء'] },
+    head: ['رقم الحجز','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات'] },
   users: { name: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'] },
   log: { name: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'] },
@@ -272,7 +276,7 @@ var SHEETS = {
 
 var CELL_MAPS = (function () {
   var region = { all: 'كل المناطق' }; REGIONS.forEach(function (r) { region[r.k] = r.n; });
-  return { region: region, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
+  return { region: region, bus: BUS, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
 })();
 
 function toCell_(k, v) {
@@ -294,9 +298,14 @@ function sheet_(t) {
     s = ss.insertSheet(c.name);
     s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
     s.setFrozenRows(1); s.setRightToLeft(true);
+    s.getRange(1, 1, 1, c.head.length).setFontWeight('bold');
     if (t === 'bookings') { s.getRange('A:A').setNumberFormat('@'); s.getRange('D:D').setNumberFormat('@'); s.getRange('B:B').setNumberFormat('@'); s.getRange('M:M').setNumberFormat('@'); }
     if (t === 'users') { s.getRange('E:F').setNumberFormat('@'); s.hideColumns(5, 2); }
     if (t === 'log') s.getRange('A:A').setNumberFormat('@');
+  }
+  if (s.getLastColumn() < c.head.length) {
+    // عمود جديد اتضاف للنظام (زي المواصلات) — نضيف عنوانه للشيت القديم
+    s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
   }
   return s;
 }

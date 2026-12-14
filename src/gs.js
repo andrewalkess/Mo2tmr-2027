@@ -9,7 +9,7 @@ var TIMEZONE = 'Africa/Cairo';
 
 var SHEETS = {
   bookings: { name: 'الحجوزات', cols: BOOK_COLS,
-    head: ['رقم الحجز','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء'] },
+    head: ['رقم الحجز','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات'] },
   users: { name: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'] },
   log: { name: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'] },
@@ -18,7 +18,7 @@ var SHEETS = {
 
 var CELL_MAPS = (function () {
   var region = { all: 'كل المناطق' }; REGIONS.forEach(function (r) { region[r.k] = r.n; });
-  return { region: region, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
+  return { region: region, bus: BUS, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
 })();
 
 function toCell_(k, v) {
@@ -40,9 +40,14 @@ function sheet_(t) {
     s = ss.insertSheet(c.name);
     s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
     s.setFrozenRows(1); s.setRightToLeft(true);
+    s.getRange(1, 1, 1, c.head.length).setFontWeight('bold');
     if (t === 'bookings') { s.getRange('A:A').setNumberFormat('@'); s.getRange('D:D').setNumberFormat('@'); s.getRange('B:B').setNumberFormat('@'); s.getRange('M:M').setNumberFormat('@'); }
     if (t === 'users') { s.getRange('E:F').setNumberFormat('@'); s.hideColumns(5, 2); }
     if (t === 'log') s.getRange('A:A').setNumberFormat('@');
+  }
+  if (s.getLastColumn() < c.head.length) {
+    // عمود جديد اتضاف للنظام (زي المواصلات) — نضيف عنوانه للشيت القديم
+    s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
   }
   return s;
 }

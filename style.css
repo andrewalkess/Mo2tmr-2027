@@ -87,6 +87,7 @@ textarea{min-height:84px;resize:vertical}
 .pill.waitlist{background:color-mix(in srgb,var(--warn) 18%,transparent);color:light-dark(#9a5a00,#ffc45c)}
 .pill.cancelled{background:color-mix(in srgb,var(--bad) 13%,transparent);color:light-dark(#b81812,#ff7d77)}
 .pill.off{background:var(--soft);color:var(--mut)}
+.pill.bus{background:color-mix(in srgb,var(--pri) 12%,transparent);color:light-dark(#0a4fd6,#7aa8ff)}
 .msg{padding:12px 16px;border-radius:10px;background:var(--soft);border-inline-start:5px solid var(--warn);font-size:15px}
 .msg.bad{border-color:var(--bad)}.msg.ok{border-color:var(--ok)}
 
@@ -169,3 +170,4 @@ tr.is-cancelled td:nth-child(2){text-decoration:line-through}
 .switch input:focus-visible+.knob{outline:3px solid var(--pri);outline-offset:2px}
 .success{text-align:center;padding:28px 10px}
 .success .big{font-size:44px;font-weight:800;color:var(--ok)}
+@media(min-width:641px){.tbl td{white-space:nowrap}}
