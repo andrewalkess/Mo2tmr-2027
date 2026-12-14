@@ -6,6 +6,16 @@ var REGIONS = [
   { k: 'bahary', n: 'وجه بحري' },
   { k: 'qebly',  n: 'وجه قبلي' }
 ];
+// الإبراشيات مقسمة على المناطق (الخانة اسمها church في الكود لكن بتتعرض "الإبراشية")
+var DIOCESES = {
+  cairo: ['القاهرة', 'اللجنة'],
+  bahary: ['الاسكندرية', 'برج العرب و العامريه', 'بحيره حوش عيسى', 'المنوفية', 'شبين القناطر', 'بنها و قويسنا', 'الزقازيق',
+           'الشرقية و العاشر', 'ميت غمر', 'المنصورة', 'المحلة الكبرى', 'كفر الشيخ', 'دمياط و البرارى و بلقاس', 'بورسعيد',
+           'الاسماعيلية', 'السويس', 'جنوب سينا'],
+  qebly: ['الفيوم', 'بنى مزار', 'سمالوط', 'شرق المنيا', 'ملوي', 'ديروط', 'القوصية', 'منفلوط', 'اسيوط', 'ابنوب', 'ابوتيج',
+          'طما', 'طهطا', 'سوهاج و المنشاه و المراغة', 'جرجا', 'البلينا', 'نجع حمادى', 'دشنا', 'قنا', 'نقاده', 'الاقصر',
+          'اسوان', 'البحر الاحمر']
+};
 // مناطق قديمة اتدمجت في منطقة تانية
 var REGION_MERGE = { giza: 'cairo' };
 var STATUS = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'ملغي' };
@@ -89,7 +99,8 @@ function Core(A) {
     };
     if (b.name.length < 3) err('اكتب اسم الشاب بالكامل');
     if (!/^01[0125]\d{8}$/.test(b.phone)) err('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
-    if (!b.church) err('اكتب اسم الكنيسة');
+    if (!b.church) err('اختار الإبراشية');
+    if (DIOCESES[b.region].indexOf(b.church) < 0) err('الإبراشية «' + b.church + '» مش تبع منطقة ' + regionName(b.region));
     if (!REGIONS.some(function (r) { return r.k === b.region; })) err('اختار المنطقة');
     if (!b.bus) err('اختار المواصلات: باص ولا من غير باص');
     if (!b.pay) err('اختار وسيلة الدفع: بنك ولا أورنج كاش');
@@ -137,7 +148,7 @@ function Core(A) {
     logout: function (d) { A.tokenRemove(d.token); return {}; },
 
     boot: function (d, u) {
-      var list = books(), res = { user: pub(u), settings: settings(), regions: REGIONS, stats: stats(list) };
+      var list = books(), res = { user: pub(u), settings: settings(), regions: REGIONS, dioceses: DIOCESES, stats: stats(list) };
       if (u.role === 'admin') { res.bookings = list; res.users = users().map(pub); }
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
       return res;
