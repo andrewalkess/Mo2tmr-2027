@@ -380,7 +380,7 @@ function vAdd(m) {
       <div id="last" hidden></div>
       <form id="af" class="grid" novalidate>${bookingFields(sticky, { lockRegion: lock })}<div class="full" id="am"></div>
         <div class="full"><button class="btn pri" id="aSave" type="submit" style="width:100%;min-height:54px;font-size:18px">${ico('plus')}حفظ الحجز</button></div></form>
-      <p class="small mut" style="margin:12px 0 0">سجّل الشاب بعد ما يدفع بس — المبلغ بيتسجل مدفوع على طول. الإبراشية والمواصلات ووسيلة الدفع بيفضلوا زي ما هما للشاب اللي بعده، فغيّرهم بس لو اختلفوا.</p>
+      <p class="small mut" style="margin:12px 0 0">سجّل الشاب بعد ما يدفع بس.</p>
     </div>
     <div class="card" id="recent"><h3>آخر اللي سجلتهم</h3><div id="rl"></div><a class="btn ghost sm" href="#bookings" style="margin-top:6px">${adm ? 'كل الحجوزات' : 'كل حجوزاتي'} ←</a></div>
   </div>`);
