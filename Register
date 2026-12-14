@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نظام حجز المؤتمر</title>
+<meta name="description" content="نظام حجز مؤتمر الشباب — تسجيل الخدام وإدارة الحجوزات">
+<meta name="theme-color" content="#111418">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a5cff'/%3E%3Cpath d='M9 16l5 5 9-10' stroke='white' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="demoBar" class="demo" hidden>وضع التجربة — البيانات وهمية ومحفوظة في المتصفح بس. دخول الأدمن: admin / admin123 · خادم: mina / 123456 <button id="demoReset">إعادة البيانات</button></div>
+
+<!-- شاشة الدخول -->
+<section id="login" class="login" hidden>
+  <div class="login-art">
+    <div class="brand"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i><span id="lBrand">نظام الحجز</span></div>
+    <div>
+      <h1 id="lTitle">مؤتمر الشباب</h1>
+      <p id="lSub">سجّل الشباب من منطقتك، وكل الحجوزات بتتحفظ في مكان واحد.</p>
+    </div>
+    <svg class="art" viewBox="0 0 560 300" aria-hidden="true">
+      <path d="M0 250 H180 L260 170 H560" stroke="#e6261f" stroke-width="16" fill="none" stroke-linejoin="round"/>
+      <path d="M0 200 H140 L220 120 H560" stroke="#0a5cff" stroke-width="16" fill="none" stroke-linejoin="round"/>
+      <path d="M80 300 V90 L150 20 H560" stroke="#00a05a" stroke-width="16" fill="none" stroke-linejoin="round"/>
+      <path d="M300 300 V230 L360 170 V0" stroke="#ffb400" stroke-width="16" fill="none" stroke-linejoin="round"/>
+      <g fill="#fff" stroke="#111418" stroke-width="6"><circle cx="80" cy="250" r="14"/><circle cx="80" cy="200" r="14"/><circle cx="360" cy="170" r="16"/><circle cx="360" cy="120" r="14"/><circle cx="460" cy="20" r="12"/></g>
+    </svg>
+  </div>
+  <div class="login-form">
+    <form id="loginForm" novalidate>
+      <div><h2>تسجيل الدخول</h2><p class="mut small" style="margin:6px 0 0">ادخل باسم المستخدم وكلمة السر اللي الأدمن أداهم لك.</p></div>
+      <label class="f">اسم المستخدم<input name="username" autocomplete="username" dir="ltr" required></label>
+      <label class="f">كلمة السر<input name="password" type="password" autocomplete="current-password" dir="ltr" required></label>
+      <div id="loginMsg"></div>
+      <button class="btn pri" type="submit" id="loginBtn">دخول</button>
+    </form>
+  </div>
+</section>
+
+<!-- التطبيق -->
+<div id="app" class="shell" hidden>
+  <aside>
+    <div class="brand"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i><span id="sBrand">نظام الحجز</span></div>
+    <nav id="nav"></nav>
+    <div class="me"><div><b id="meName"></b><div class="small" id="meRole"></div></div><button id="logout">تسجيل خروج</button></div>
+  </aside>
+  <div>
+    <div class="topbar"><b id="tBrand">نظام الحجز</b><button id="logout2">خروج</button></div>
+    <main id="main"><div class="loading"><span class="spin"></span>جاري التحميل…</div></main>
+  </div>
+</div>
+
+<div id="boot" class="loading"><span class="spin"></span>جاري التحميل…</div>
+<div id="toasts" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
