@@ -10,7 +10,7 @@ const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 const ST = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'ملغي' };
-const ROLE = { admin: 'أدمن', servant: 'خادم' };
+const ROLE = { admin: 'أدمن', servant: 'خادم', viewer: 'مشاهدة فقط' };
 const BUS = { bus: 'باص', self: 'من غير باص' };
 const PAY = { bank: 'بنك', orange: 'أورنج كاش' };
 const payTag = v => PAY[v] ? `<span class="pill pay-${v}">${PAY[v]}</span>` : '<span class="mut">—</span>';
@@ -91,6 +91,7 @@ const regionTag = k => `<span style="display:inline-flex;align-items:center;gap:
 const pill = st => `<span class="pill ${st}">${ST[st] || st}</span>`;
 const userName = u => u === 'online' ? 'تسجيل أونلاين' : (S.users.find(x => x.username === u) || {}).name || (S.user && S.user.username === u ? S.user.name : u);
 const isAdmin = () => S.user && S.user.role === 'admin';
+const isViewer = () => S.user && S.user.role === 'viewer';
 
 /* ---------------- session ---------------- */
 function endSession() {
@@ -140,6 +141,7 @@ async function start() {
 
 /* ---------------- nav / routing ---------------- */
 function views() {
+  if (isViewer()) return [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['online', 'تسجيل الـ Online', 'globe'], ['servants', 'الخدام', 'users'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']];
   return isAdmin()
     ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe'], ['checkin', 'الحضور', 'check'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']]
     : [['add', 'حجز جديد', 'plus'], ['bookings', 'حجوزاتي', 'list']].concat(S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
@@ -148,7 +150,7 @@ function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href=
 function route() {
   if (!S.user) return;
   const vs = views().map(v => v[0]); let v = location.hash.slice(1);
-  const sv = isAdmin() && v.startsWith('s-') ? v.slice(2) : '';
+  const sv = (isAdmin() || isViewer()) && v.startsWith('s-') ? v.slice(2) : '';
   if (!vs.includes(v) && !sv) v = vs[0];
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (sv ? 'servants' : v)));
   const m = $('#main'); m.innerHTML = '';
@@ -169,7 +171,7 @@ function vDash(m) {
   const srv = Object.entries(bySrv).sort((a, b) => b[1].n - a[1].n);
   const maxS = Math.max(1, ...srv.map(x => x[1].n));
   const recent = S.bookings.slice().sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 7);
-  m.innerHTML = head(s.title, esc(s.subtitle || ''), `<button class="btn" id="rf">${ico('refresh')}تحديث</button><a class="btn pri" href="#add">${ico('plus')}حجز جديد</a>`) +
+  m.innerHTML = head(s.title, esc(s.subtitle || ''), `<button class="btn" id="rf">${ico('refresh')}تحديث</button>${isViewer() ? '' : `<a class="btn pri" href="#add">${ico('plus')}حجز جديد</a>`}`) +
   `${s.open ? '' : '<div class="msg bad" style="margin-bottom:16px">الحجز مقفول حالياً — الخدام مش هيقدروا يسجلوا. افتحه من الإعدادات.</div>'}
   <div class="kpis">
     <div class="card kpi"><span>حجوزات مؤكدة</span><b>${fmt(st.confirmed)}</b><small>${capTotal ? 'من ' + fmt(capTotal) + ' مكان' : 'من غير حد أقصى'}</small></div>
@@ -208,9 +210,9 @@ function vDash(m) {
 
 /* ---------------- bookings list ---------------- */
 function vBookings(m) {
-  const adm = isAdmin(), f = S.f;
+  const adm = isAdmin() || isViewer(), ro = isViewer(), f = S.f;
   m.innerHTML = head(adm ? 'الحجوزات' : 'حجوزاتي', adm ? '' : 'الشباب اللي انت سجلتهم. لو محتاج تعديل أو إلغاء كلم الأدمن.',
-    `<button class="btn" id="rf">${ico('refresh')}تحديث</button>${adm ? `<button class="btn" id="xl">${ico('down')}تنزيل Excel</button>` : ''}<a class="btn pri" href="#add">${ico('plus')}حجز جديد</a>`) +
+    `<button class="btn" id="rf">${ico('refresh')}تحديث</button>${adm ? `<button class="btn" id="xl">${ico('down')}تنزيل Excel</button>` : ''}${ro ? '' : `<a class="btn pri" href="#add">${ico('plus')}حجز جديد</a>`}`) +
   `<div class="tools">
     <div class="search">${ico('search')}<input id="q" placeholder="بحث بالاسم أو الموبايل أو الإبراشية أو السيريالز" value="${esc(f.q)}"></div>
     <select id="fr"><option value="">كل المناطق</option>${S.regions.map(r => `<option value="${r.k}" ${f.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select>
@@ -231,7 +233,7 @@ function vBookings(m) {
     $('#tb').innerHTML = rows.length ? rows.map(b => `<tr data-id="${esc(b.id)}" class="is-${b.status}" style="cursor:pointer">
       <td class="code">${esc(b.id)}</td><td><b>${esc(b.name)}</b></td><td class="num"><span dir="ltr">${esc(b.phone)}</span></td><td>${esc(b.church)}</td><td>${regionTag(b.region)}</td>
       <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.paid)}<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${busTag(b.bus)}${payTag(b.pay)}</div></td><td>${pill(b.status)}${b.refund ? `<div class="small" style="color:var(--bad);margin-top:2px">مرتجع ${fmt(b.refund)} ج</div>` : ''}</td>
-      ${adm ? `<td>${esc(userName(b.servant))}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button>${b.status === 'cancelled' ? '<button class="btn sm" data-a="restore">استرجاع</button>' : '<button class="btn sm" data-a="cancel">إلغاء</button>'}</div></td>` : ''}</tr>`).join('')
+      ${adm ? `<td>${esc(userName(b.servant))}</td><td>${ro ? '' : `<div class="acts"><button class="btn sm" data-a="edit">تعديل</button>${b.status === 'cancelled' ? '<button class="btn sm" data-a="restore">استرجاع</button>' : '<button class="btn sm" data-a="cancel">إلغاء</button>'}</div>`}</td>` : ''}</tr>`).join('')
       : `<tr><td colspan="9" class="empty">${S.bookings.length ? 'مفيش نتايج للبحث ده' : 'لسه مفيش حجوزات'}</td></tr>`;
     const act = list.filter(b => b.status !== 'cancelled'), paid = list.reduce((a, b) => a + b.paid, 0), tot = act.reduce((a, b) => a + b.price, 0);
     $('#pg').innerHTML = `<span>${fmt(list.length)} حجز · ${adm ? `${list.length ? `المحصّل ${fmt(paid)} ج` : ''}${list.some(b => b.refund) ? ` · المرتجع ${fmt(list.reduce((a, b) => a + (b.refund || 0), 0))} ج` : ''}` : `اتحصّل ${fmt(paid)} ج`}</span>${pages > 1 ? `<div><button class="btn sm" id="pv" ${f.page ? '' : 'disabled'}>السابق</button><span style="align-self:center">صفحة ${fmt(f.page + 1)} من ${fmt(pages)}</span><button class="btn sm" id="nx" ${f.page < pages - 1 ? '' : 'disabled'}>التالي</button></div>` : ''}`;
@@ -252,9 +254,10 @@ function vBookings(m) {
     const tr = e.target.closest('tr[data-id]'); if (!tr) return;
     const b = S.bookings.find(x => x.id === tr.dataset.id); if (!b) return;
     const a = e.target.closest('button[data-a]');
+    if (a && ro) return;
     if (a && a.dataset.a === 'cancel') return doCancel(b);
     if (a && a.dataset.a === 'restore') return doRestore(b);
-    adm ? editBooking(b) : viewBooking(b);
+    adm && !ro ? editBooking(b) : viewBooking(b);
   });
 }
 
@@ -453,14 +456,14 @@ function userDlg(u) {
       <label class="f">الاسم<input name="name" value="${esc(u.name)}" required></label>
       <label class="f">اسم المستخدم <small>إنجليزي من غير مسافات</small><input name="username" dir="ltr" value="${esc(u.username)}" ${isNew ? '' : 'disabled'} autocomplete="off"></label>
       ${isNew ? `<label class="f">كلمة السر<span style="display:flex;gap:8px"><input name="password" dir="ltr" value="${randPw()}"><button type="button" class="btn sm" id="gp" style="min-height:46px">جديدة</button></span></label>` : ''}
-      <label class="f">الصلاحية<select name="role" ${self ? 'disabled' : ''}><option value="servant" ${u.role === 'servant' ? 'selected' : ''}>خادم — يسجّل بس</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>أدمن — يتحكم في كل حاجة</option></select></label>
+      <label class="f">الصلاحية<select name="role" ${self ? 'disabled' : ''}><option value="servant" ${u.role === 'servant' ? 'selected' : ''}>خادم — يسجّل بس</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>أدمن — يتحكم في كل حاجة</option><option value="viewer" ${u.role === 'viewer' ? 'selected' : ''}>مشاهدة فقط — يشوف من غير ما يغيّر</option></select></label>
       <label class="f" id="regWrap">منطقة الخادم<small>الخادم بيسجّل في المنطقة دي بس، ومش بيختارها</small><select name="region"><option value="">اختار المنطقة…</option>${S.regions.map(r => `<option value="${r.k}" ${u.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select></label>
       ${self ? '' : `<label class="switch full" id="ciWrap"><input type="checkbox" name="checkin" ${u.checkin ? 'checked' : ''}><span class="knob"></span>يقدر يسجّل الحضور يوم المؤتمر (ركوب الباص / دخول البيت)</label>`}
       ${isNew || self ? '' : `<label class="switch full"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}><span class="knob"></span>الحساب نشط (لو قفلته مش هيقدر يدخل)</label>`}
       <div class="full" id="um"></div></form>`,
     foot: `<button class="btn pri" id="uSave">${isNew ? 'إضافة' : 'حفظ'}</button><button class="btn" id="uX">رجوع</button>` });
   $('#uX', m.el).onclick = m.close;
-  const roleSel = $('[name=role]', m.el), syncRole = () => { $('#regWrap', m.el).hidden = roleSel.value === 'admin'; if ($('#ciWrap', m.el)) $('#ciWrap', m.el).hidden = roleSel.value === 'admin'; };
+  const roleSel = $('[name=role]', m.el), syncRole = () => { $('#regWrap', m.el).hidden = roleSel.value !== 'servant'; if ($('#ciWrap', m.el)) $('#ciWrap', m.el).hidden = roleSel.value !== 'servant'; };
   roleSel.onchange = syncRole; syncRole();
   $('#gp', m.el) && ($('#gp', m.el).onclick = () => { $('[name=password]', m.el).value = randPw(); });
   $('#uSave', m.el).onclick = e => {
@@ -538,7 +541,7 @@ function vOnline(m) {
         ${o.facebook && /^https:\/\//.test(o.facebook) ? `<a class="btn sm" href="${esc(o.facebook)}" target="_blank" rel="noopener">فيسبوك</a>` : ''}
         ${/^01\d{9}$/.test(o.phone) ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
         <span style="flex:1"></span>
-        ${o.confirmed ? '' : `${o.status !== 'مرفوض' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button>' : ''}<button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>✓ تأكيد الحجز</button>`}
+        ${o.confirmed || isViewer() ? '' : `${o.status !== 'مرفوض' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button>' : ''}<button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>✓ تأكيد الحجز</button>`}
       </div></div>`).join('')
       : `<div class="card empty">${ON.tab === 'waiting' ? 'مفيش حد مستني التأكيد' : 'مفيش حاجة هنا'}</div>`;
   };
@@ -723,7 +726,7 @@ function vServant(m, username) {
   </tbody></table></div>`;
   $('#rf').onclick = e => reload(e.currentTarget);
   $('#xs').onclick = () => exportXlsx(rows, u.name);
-  $('tbody', m).addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); const b = tr && S.bookings.find(y => y.id === tr.dataset.id); if (b) editBooking(b); });
+  $('tbody', m).addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); const b = tr && S.bookings.find(y => y.id === tr.dataset.id); if (b) (isViewer() ? viewBooking : editBooking)(b); });
 }
 
 /* ---------------- settings ---------------- */

@@ -27,6 +27,7 @@ var CELL_MAPS = (function () {
 })();
 
 function toCell_(k, v, t) {
+  if (k === 'phone' && v) return "'" + String(v); // نص عشان الصفر اللي في الأول مايضيعش
   var m = CELL_MAPS[k];
   if (m && m[String(v)] != null) return m[String(v)];
   return v == null ? '' : v;
@@ -78,18 +79,28 @@ function migrateBookings_(s) {
 }
 
 /* تاب لكل خادم وأدمن: بيعرض الناس اللي سجلهم من Confirmed لوحده (معادلة QUERY) */
+function findTab_(username) {
+  var key = "where L = '" + String(username).replace(/'/g, '') + "'", found = null; // أول شرط في المعادلة بس
+  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) { var f = sh.getRange(1, 1).getFormula(); if (f && f.indexOf(key) >= 0) found = sh; });
+  return found;
+}
 function servantTab_(u) {
-  if (!u || (u.role !== 'servant' && u.role !== 'admin')) return;
+  if (!u) return;
+  if (u.role !== 'servant' && u.role !== 'admin') { // مشاهدة فقط → مالوش تاب
+    var t = findTab_(u.username); if (t) { try { SpreadsheetApp.getActiveSpreadsheet().deleteSheet(t); } catch (e) {} }
+    return;
+  }
   var ss = SpreadsheetApp.getActiveSpreadsheet(), key = "L = '" + String(u.username).replace(/'/g, '') + "'";
-  var name = (u.username === ONLINE_USER.username ? 'أونلاين - مؤكدين' : (u.role === 'admin' ? 'أدمن - ' : 'خادم - ') + (u.name || u.username)).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
-  ss.getSheets().forEach(function (sh) { var f = sh.getRange(1, 1).getFormula(); if (f && f.indexOf(key) >= 0) found = sh; });
+  var name = ((u.role === 'admin' ? 'أدمن - ' : 'خادم - ') + (u.name || u.username)).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
+  found = findTab_(u.username);
   if (!found) {
     try { found = ss.insertSheet(name); } catch (e) { found = ss.insertSheet(name + ' (' + u.username + ')'); }
     found.setRightToLeft(true); found.setFrozenRows(1);
   } else if (found.getName() !== name) {
     try { found.setName(name); } catch (e) {}
   }
-  found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:P,"select * where ' + key + '",1)');
+  var cond = key + (String(u.username).toLowerCase() === ONLINE_OWNER ? " or L = '" + OLD_ONLINE_USER + "'" : '');
+  found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:P,"select * where ' + cond + '",1)');
   found.getRange(1, 1, 1, BOOK_COLS.length).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
 }
 
@@ -106,7 +117,7 @@ function moneyTab_() {
   var head = ['اسم المستخدم', 'الخادم', 'المنطقة', 'الحجوزات', 'الملغي', 'بنك', 'أورنج كاش', 'الإجمالي', 'المرتجعات'];
   sh.getRange(1, 1).setValue('فلوس كل خادم').setFontWeight('bold').setFontSize(14);
   sh.getRange(2, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
-  var users = GS.all('users').filter(function (u) { return u.role === 'servant' || u.role === 'admin'; }).concat([ONLINE_USER]);
+  var users = GS.all('users').filter(function (u) { return u.role === 'servant' || u.role === 'admin'; });
   users.forEach(function (u, i) {
     var r = i + 3, a = '$A' + r;
     sh.getRange(r, 1, 1, 3).setValues([[u.username, u.name || u.username, toCell_('region', u.region || 'all')]]);
@@ -297,6 +308,23 @@ function formUpdate_(url, code, upd) {
   }
 }
 
+/* تصليحات بتتعمل مع setup: أرقام الموبايل اللي اتحولت لأرقام + الحجوزات القديمة باسم 'online' تتنقل للأدمن المسؤول */
+function fixData_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), c = ss.getSheetByName('Confirmed');
+  if (c && c.getLastRow() > 1) {
+    var n = c.getLastRow() - 1, pc = BOOK_COLS.indexOf('phone') + 1, sc = BOOK_COLS.indexOf('servant') + 1;
+    var ph = c.getRange(2, pc, n, 1).getValues(), sv = c.getRange(2, sc, n, 1).getValues(), ch = false, ch2 = false;
+    ph = ph.map(function (r) { var p = coreNormPhone(r[0]); if (p && String(r[0]) !== p) ch = true; return [p ? "'" + p : r[0]]; });
+    sv = sv.map(function (r) { if (r[0] === OLD_ONLINE_USER) { ch2 = true; return [ONLINE_OWNER]; } return r; });
+    if (ch) c.getRange(2, pc, n, 1).setValues(ph);
+    if (ch2) c.getRange(2, sc, n, 1).setValues(sv);
+  }
+  var o = ss.getSheetByName('Online');
+  if (o && o.getLastRow() > 1) { var on = o.getLastRow() - 1, opc = ONLINE_COLS.indexOf('phone') + 1; o.getRange(2, opc, on, 1).setValues(o.getRange(2, opc, on, 1).getValues().map(function (r) { var p = coreNormPhone(r[0]); return [p ? "'" + p : r[0]]; })); }
+  var old = findTab_(OLD_ONLINE_USER); if (old) { try { ss.deleteSheet(old); } catch (e) {} }
+  ss.getSheets().forEach(function (sh) { if (sh.getName() === 'أونلاين - مؤكدين') { try { ss.deleteSheet(sh); } catch (e) {} } });
+}
+
 var PROPS_KEY = 'settings';
 
 var GS = {
@@ -394,7 +422,7 @@ function setup() {
     if (String(u.username).toLowerCase() === ADMIN_USERNAME.toLowerCase() && u.name !== ADMIN_NAME) { u.name = ADMIN_NAME; GS.update('users', 'username', u.username, u); }
   });
   GS.all('users').forEach(function (u) { servantTab_(u); });
-  servantTab_(ONLINE_USER);
+  fixData_();
   moneyTab_();
   attTabs_(Core(GS).settingsForTabs());
   ['Sheet1', 'ورقة1', 'الورقة1'].forEach(function (n) {
