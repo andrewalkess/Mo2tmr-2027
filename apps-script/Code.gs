@@ -149,7 +149,8 @@ function Core(A) {
       b.status = hasRoom(list, b.region, null) ? 'confirmed' : 'waitlist';
       if (u.role === 'admin' && STATUS[d.status]) b.status = d.status;
       b.price = priceOf(b.bus);
-      if (u.role !== 'admin') b.paid = 0;
+      // الخدام بيسجلوا اللي دفعوا بس — المبلغ بيتسجل مدفوع بالكامل على طول
+      b.paid = b.price;
       b.id = nextId(list); b.createdAt = A.now(); b.servant = u.username; b.updatedAt = ''; b.updatedBy = ''; b.cancelReason = '';
       A.insert('bookings', b); log(u.username, 'حجز جديد', b.id, b.name + ' — ' + regionName(b.region));
       return { booking: b };
