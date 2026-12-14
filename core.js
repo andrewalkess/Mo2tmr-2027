@@ -23,7 +23,10 @@ var STATUS = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'مل
 var ROLES = { admin: 'أدمن', servant: 'خادم' };
 var BUS = { bus: 'باص', self: 'من غير باص' };
 var PAY = { bank: 'بنك', orange: 'أورنج كاش' };
-var BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund','pay'];
+// ترتيب أعمدة تاب Confirmed في الشيت
+var BOOK_COLS = ['id','createdAt','name','phone','region','church','bus','pay','price','paid','status','servant','refund','cancelReason','updatedAt','updatedBy'];
+// الترتيب القديم (قبل شيل السن والنوع والملاحظات) — بيتستخدم مرة واحدة لنقل البيانات
+var OLD_BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund','pay'];
 var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt'];
 var LOG_COLS  = ['at','user','action','target','details'];
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, caps: { cairo: 0, bahary: 0, qebly: 0 } };
@@ -42,7 +45,9 @@ function Core(A) {
   function isActive(u) { return !(u.active === false || u.active === 'false' || u.active === 'FALSE'); }
   function pub(u) { return { username: u.username, name: u.name, role: u.role, region: u.region || '', active: isActive(u), createdAt: u.createdAt }; }
 
+  var _settings = null; // كاش للطلب الواحد
   function settings() {
+    if (_settings) return JSON.parse(JSON.stringify(_settings));
     var s = A.getSettings() || {}, o = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     for (var k in s) if (s[k] !== undefined && s[k] !== '') o[k] = s[k];
     if (typeof o.caps === 'string') { try { o.caps = JSON.parse(o.caps); } catch (e) { o.caps = {}; } }
@@ -55,7 +60,8 @@ function Core(A) {
     REGIONS.forEach(function (r) { if (!Array.isArray(o.dioceses[r.k])) o.dioceses[r.k] = (DIOCESES[r.k] || []).slice(); });
     for (var g in REGION_MERGE) if (o.caps[g]) { o.caps[REGION_MERGE[g]] = (Number(o.caps[REGION_MERGE[g]]) || 0) + (Number(o.caps[g]) || 0); delete o.caps[g]; }
     REGIONS.forEach(function (r) { o.caps[r.k] = Number(o.caps[r.k]) || 0; });
-    return o;
+    _settings = o;
+    return JSON.parse(JSON.stringify(o));
   }
   function users() { return A.all('users').map(function (u) { if (REGION_MERGE[u.region]) u.region = REGION_MERGE[u.region]; return u; }); }
   function findUser(name) {
@@ -66,7 +72,6 @@ function Core(A) {
     var st = settings();
     return A.all('bookings').map(function (b) {
       b.id = String(b.id); b.phone = coreNormPhone(b.phone); b.paid = Number(b.paid) || 0;
-      b.age = (b.age === '' || b.age == null) ? '' : (Number(b.age) || '');
       if (!STATUS[b.status]) b.status = 'confirmed';
       if (!BUS[b.bus]) b.bus = '';
       if (REGION_MERGE[b.region]) b.region = REGION_MERGE[b.region];
@@ -95,9 +100,7 @@ function Core(A) {
   function clean(d) {
     var b = {
       name: str(d.name, 120), phone: coreNormPhone(d.phone), church: str(d.church, 120), region: REGION_MERGE[str(d.region, 20)] || str(d.region, 20),
-      age: (d.age === '' || d.age == null) ? '' : Math.round(Number(d.age)) || '',
-      gender: d.gender === 'f' ? 'f' : (d.gender === 'm' ? 'm' : ''),
-      paid: Math.max(0, Math.round(Number(d.paid) || 0)), notes: str(d.notes, 500),
+      paid: Math.max(0, Math.round(Number(d.paid) || 0)),
       bus: BUS[d.bus] ? d.bus : '',
       pay: PAY[d.pay] ? d.pay : ''
     };
@@ -149,6 +152,12 @@ function Core(A) {
       var t = A.uuid() + A.uuid(); A.tokenPut(t, u.username); log(u.username, 'تسجيل دخول');
       return { token: t, user: pub(u) };
     },
+    // فحص سريع للرقم وقت الكتابة (قبل الحفظ)
+    checkPhone: function (d, u) {
+      var p = coreNormPhone(d.phone); if (!/^01[0125]\d{8}$/.test(p)) return { exists: false };
+      var x = books().filter(function (b) { return b.phone === p && b.status !== 'cancelled'; })[0];
+      return x ? { exists: true, name: x.name, id: x.id } : { exists: false };
+    },
     logout: function (d) { A.tokenRemove(d.token); return {}; },
 
     boot: function (d, u) {
@@ -172,7 +181,7 @@ function Core(A) {
       b.price = priceOf(b.bus);
       // الخدام بيسجلوا اللي دفعوا بس — المبلغ بيتسجل مدفوع بالكامل على طول
       b.paid = b.price;
-      b.id = nextId(list); b.createdAt = A.now(); b.servant = u.username; b.updatedAt = ''; b.updatedBy = ''; b.cancelReason = '';
+      b.id = nextId(list); b.createdAt = A.now(); b.servant = u.username; b.updatedAt = ''; b.updatedBy = ''; b.cancelReason = ''; b.refund = 0;
       A.insert('bookings', b); log(u.username, 'حجز جديد', b.id, b.name + ' — ' + regionName(b.region));
       return { booking: b };
     },
@@ -242,14 +251,14 @@ function Core(A) {
         if (String(d.password || '').length < 6) err('كلمة السر لازم تكون 6 حروف أو أرقام على الأقل');
         if (!str(d.name)) err('اكتب اسم الخادم');
         var nu = newUser({ username: d.username, name: d.name, role: role, region: region, password: d.password });
-        A.insert('users', nu); log(u.username, 'إضافة مستخدم', nu.username, nu.name + ' — ' + ROLES[role]);
+        A.insert('users', nu); if (A.userChanged) A.userChanged(nu); log(u.username, 'إضافة مستخدم', nu.username, nu.name + ' — ' + ROLES[role]);
         return { user: pub(nu) };
       }
       var x = findUser(d.username); if (!x) err('المستخدم مش موجود');
       var active = d.active !== false;
       if (x.username === u.username && (role !== 'admin' || !active)) err('مينفعش تشيل صلاحية الأدمن من نفسك أو توقف حسابك');
       x.name = str(d.name, 80) || x.name; x.role = role; x.region = region; x.active = active;
-      A.update('users', 'username', x.username, x); log(u.username, 'تعديل مستخدم', x.username, x.name + ' — ' + ROLES[role] + (active ? '' : ' (موقوف)'));
+      A.update('users', 'username', x.username, x); if (A.userChanged) A.userChanged(x); log(u.username, 'تعديل مستخدم', x.username, x.name + ' — ' + ROLES[role] + (active ? '' : ' (موقوف)'));
       return { user: pub(x) };
     },
 
@@ -279,7 +288,7 @@ function Core(A) {
         s.dioceses[r.k] = arr.map(function (x) { return str(x, 60); }).filter(function (x) { if (!x || seen[x]) return false; seen[x] = 1; return true; });
         if (!s.dioceses[r.k].length) err('لازم يبقى فيه إبراشية واحدة على الأقل في ' + r.n);
       });
-      A.setSettings(s); log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
+      A.setSettings(s); _settings = null; log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
       return { settings: settings() };
     },
 

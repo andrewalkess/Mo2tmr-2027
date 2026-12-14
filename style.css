@@ -180,3 +180,16 @@ tr.is-cancelled td:nth-child(2){text-decoration:line-through}
 td.num{white-space:nowrap}
 td .acts{flex-wrap:nowrap}
 .tbl td:nth-child(2) b{white-space:nowrap}
+.srvgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+a.srv{color:inherit;text-decoration:none;border-top:6px solid var(--c);display:grid;gap:6px;transition:transform .12s}
+a.srv:hover{transform:translateY(-2px)}
+a.srv .top{display:flex;justify-content:space-between;align-items:start;gap:10px}
+a.srv h3{margin:0}
+a.srv .num{font-size:32px;font-weight:800;line-height:1}
+a.srv .row{display:flex;justify-content:space-between;font-size:14px;color:var(--mut)}
+.addwrap{display:grid;gap:18px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start;max-width:1100px}
+@media(max-width:1000px){.addwrap{grid-template-columns:1fr}}
+.lastok{display:flex;gap:14px;align-items:center;background:color-mix(in srgb,var(--ok) 10%,var(--card));border:1.5px solid color-mix(in srgb,var(--ok) 40%,transparent);border-radius:12px;padding:12px 14px;margin-bottom:16px;animation:up .2s}
+.lastok .ser{text-align:center;border:2px solid var(--ink);border-radius:10px;padding:2px 14px;background:var(--card)}
+.lastok .ser small{display:block;font-size:11px;color:var(--mut)}.lastok .ser b{font-size:30px;line-height:1.1}
+.recent{display:grid;grid-template-columns:3em minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}

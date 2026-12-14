@@ -2,23 +2,26 @@
    gs.js — ربط النظام بـ Google Sheets (بيشتغل جوه Google Apps Script)
    ============================================================ */
 
-// ⚠️ غيّر كلمة السر دي قبل ما تشغّل setup — دي كلمة سر الأدمن الأولى
+// بيانات الأدمن الأولى — بتتستخدم مرة واحدة بس لما الحساب يتعمل
 var ADMIN_USERNAME = 'andrew';
 var ADMIN_PASSWORD = 'Andrew123';
 var TIMEZONE = 'Africa/Cairo';
 
+// التابات اللي في الشيت (+ تاب لكل خادم بيتعمل لوحده)
 var SHEETS = {
-  bookings: { name: 'الحجوزات', cols: BOOK_COLS,
-    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','الإبراشية','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع','وسيلة الدفع'] },
-  users: { name: 'المستخدمين', cols: USER_COLS,
-    head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'] },
-  log: { name: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'] },
-  settings: { name: 'الإعدادات', cols: ['key','value'], head: ['الإعداد','القيمة'] }
+  bookings: { name: 'Confirmed', old: 'الحجوزات', cols: BOOK_COLS,
+    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','المنطقة','الإبراشية','المواصلات','وسيلة الدفع','السعر','المدفوع','الحالة','سجّله','المرتجع','سبب الإلغاء','آخر تعديل','عدّله'],
+    text: ['A:A', 'B:B', 'D:D', 'O:O'] },
+  users: { name: 'Users', old: 'المستخدمين', cols: USER_COLS,
+    head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'],
+    text: ['E:F', 'H:H'] },
+  log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] }
 };
+var OLD_BOOK_HEAD_MARK = 'السن'; // لو العمود ده موجود يبقى التاب بالترتيب القديم
 
 var CELL_MAPS = (function () {
   var region = { all: 'كل المناطق' }; REGIONS.forEach(function (r) { region[r.k] = r.n; });
-  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
+  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, active: { 'true': 'نعم', 'false': 'لا' } };
 })();
 
 function toCell_(k, v) {
@@ -35,23 +38,59 @@ function fromCell_(k, v) {
   return v;
 }
 
+function styleHead_(s, c) {
+  s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
+  s.setFrozenRows(1); s.setRightToLeft(true);
+  (c.text || []).forEach(function (a) { s.getRange(a).setNumberFormat('@'); });
+}
+
 function sheet_(t) {
   var c = SHEETS[t], ss = SpreadsheetApp.getActiveSpreadsheet(), s = ss.getSheetByName(c.name);
-  if (!s) {
-    s = ss.insertSheet(c.name);
-    s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
-    s.setFrozenRows(1); s.setRightToLeft(true);
-    s.getRange(1, 1, 1, c.head.length).setFontWeight('bold');
-    if (t === 'bookings') { s.getRange('A:A').setNumberFormat('@'); s.getRange('D:D').setNumberFormat('@'); s.getRange('B:B').setNumberFormat('@'); s.getRange('M:M').setNumberFormat('@'); }
-    if (t === 'users') { s.getRange('E:F').setNumberFormat('@'); s.hideColumns(5, 2); }
-    if (t === 'log') s.getRange('A:A').setNumberFormat('@');
+  if (s) return s;
+  var old = c.old && ss.getSheetByName(c.old);
+  if (old) {
+    // نقل التاب القديم بالاسم الجديد (والحجوزات بالترتيب الجديد من غير السن والنوع والملاحظات)
+    if (t === 'bookings') migrateBookings_(old);
+    old.setName(c.name); styleHead_(old, c);
+    if (t === 'users') { try { old.hideColumns(5, 2); } catch (e) {} }
+    return old;
   }
-  if (s.getLastColumn() < c.head.length) {
-    // عمود جديد اتضاف للنظام (زي المواصلات) — نضيف عنوانه للشيت القديم
-    s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
-  }
+  s = ss.insertSheet(c.name); styleHead_(s, c);
+  if (t === 'users') s.hideColumns(5, 2);
   return s;
 }
+
+function migrateBookings_(s) {
+  var n = s.getLastRow(), w = Math.max(s.getLastColumn(), OLD_BOOK_COLS.length);
+  var head = s.getRange(1, 1, 1, w).getValues()[0];
+  if (head.indexOf(OLD_BOOK_HEAD_MARK) < 0) return; // مش الترتيب القديم
+  var rows = n < 2 ? [] : s.getRange(2, 1, n - 1, OLD_BOOK_COLS.length).getValues()
+    .filter(function (r) { return String(r[0]) !== ''; })
+    .map(function (r) { var o = {}; OLD_BOOK_COLS.forEach(function (k, i) { o[k] = fromCell_(k, r[i]); }); return o; });
+  s.clear();
+  styleHead_(s, SHEETS.bookings);
+  if (rows.length) s.getRange(2, 1, rows.length, BOOK_COLS.length).setValues(rows.map(function (o) {
+    return BOOK_COLS.map(function (k) { return toCell_(k, o[k]); });
+  }));
+}
+
+/* تاب لكل خادم: بيعرض الناس اللي سجلهم من Confirmed لوحده (معادلة QUERY) */
+function servantTab_(u) {
+  if (!u || u.role !== 'servant') return;
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), key = "L = '" + String(u.username).replace(/'/g, '') + "'";
+  var name = ('خادم - ' + (u.name || u.username)).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
+  ss.getSheets().forEach(function (sh) { var f = sh.getRange(1, 1).getFormula(); if (f && f.indexOf(key) >= 0) found = sh; });
+  if (!found) {
+    try { found = ss.insertSheet(name); } catch (e) { found = ss.insertSheet(name + ' (' + u.username + ')'); }
+    found.setRightToLeft(true); found.setFrozenRows(1);
+    found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:P,"select * where ' + key + '",1)');
+    found.getRange(1, 1, 1, BOOK_COLS.length).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
+  } else if (found.getName() !== name) {
+    try { found.setName(name); } catch (e) {}
+  }
+}
+
+var PROPS_KEY = 'settings';
 
 var GS = {
   all: function (t) {
@@ -81,16 +120,21 @@ var GS = {
     var row = GS.rowOf_(t, key, val);
     if (row > 0) sheet_(t).deleteRow(row);
   },
+  // الإعدادات بقت محفوظة جوه السكريبت نفسه (Script Properties) مش في تاب
   getSettings: function () {
-    var o = {}; GS.all('settings').forEach(function (r) { o[r.key] = r.value; });
+    var p = PropertiesService.getScriptProperties(), raw = p.getProperty(PROPS_KEY);
+    if (raw) { try { return JSON.parse(raw); } catch (e) {} }
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), old = ss.getSheetByName('الإعدادات'), o = {};
+    if (old) {
+      if (old.getLastRow() > 1) old.getRange(2, 1, old.getLastRow() - 1, 2).getValues().forEach(function (r) { if (r[0]) o[r[0]] = r[1]; });
+      ['caps', 'dioceses'].forEach(function (k) { if (typeof o[k] === 'string') { try { o[k] = JSON.parse(o[k]); } catch (e) {} } });
+      p.setProperty(PROPS_KEY, JSON.stringify(o));
+      try { ss.deleteSheet(old); } catch (e) {}
+    }
     return o;
   },
-  setSettings: function (s) {
-    var sh = sheet_('settings'), n = sh.getLastRow();
-    if (n > 1) sh.getRange(2, 1, n - 1, 2).clearContent();
-    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['feeBus', s.feeBus], ['feeSelf', s.feeSelf], ['serialStart', s.serialStart], ['caps', JSON.stringify(s.caps)], ['dioceses', JSON.stringify(s.dioceses)]];
-    sh.getRange(2, 1, rows.length, 2).setValues(rows);
-  },
+  setSettings: function (s) { PropertiesService.getScriptProperties().setProperty(PROPS_KEY, JSON.stringify(s)); },
+  userChanged: function (u) { try { servantTab_(u); } catch (e) {} },
   tokenGet: function (t) { return CacheService.getScriptCache().get('t_' + t); },
   tokenPut: function (t, u) { CacheService.getScriptCache().put('t_' + t, u, 21600); },
   tokenRemove: function (t) { if (t) CacheService.getScriptCache().remove('t_' + t); },
@@ -116,12 +160,18 @@ function doPost(e) {
 function doGet() { return json_(Core(GS).handle({ action: 'info' })); }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-/* شغّل الدالة دي مرة واحدة بس من محرر Apps Script */
+/* شغّلها من محرر Apps Script: أول مرة، وبعد أي تحديث بيغيّر شكل الشيت (آمنة تتشغل أكتر من مرة) */
 function setup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(SHEETS).forEach(sheet_);
-  if (!GS.getSettings().title) GS.setSettings(DEFAULT_SETTINGS);
+  var s = GS.getSettings();
+  if (!s || !s.title) GS.setSettings(DEFAULT_SETTINGS);
   var created = Core(GS).ensureAdmin(ADMIN_USERNAME, ADMIN_PASSWORD);
-  var def = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Sheet1') || SpreadsheetApp.getActiveSpreadsheet().getSheetByName('ورقة1');
-  if (def && SpreadsheetApp.getActiveSpreadsheet().getSheets().length > 1 && def.getLastRow() === 0) SpreadsheetApp.getActiveSpreadsheet().deleteSheet(def);
-  Logger.log(created ? 'تم ✓ — اتعمل حساب الأدمن: ' + ADMIN_USERNAME : 'تم ✓ — الشيتات جاهزة (الأدمن موجود قبل كده)');
+  GS.all('users').forEach(function (u) { servantTab_(u); });
+  ['Sheet1', 'ورقة1', 'الورقة1'].forEach(function (n) {
+    var def = ss.getSheetByName(n);
+    if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
+  });
+  ss.setActiveSheet(ss.getSheetByName('Confirmed')); ss.moveActiveSheet(1);
+  Logger.log(created ? 'تم ✓ — اتعمل حساب الأدمن: ' + ADMIN_USERNAME : 'تم ✓ — الشيت جاهز');
 }

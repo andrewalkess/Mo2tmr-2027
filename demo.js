@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v8';
+  var KEY = 'confDemo_v9';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
@@ -44,8 +44,8 @@ var Demo = (function () {
         db.bookings.push({ id: String(++id), createdAt: '2026-12-' + ('0' + (1 + Math.floor(rnd() * 13))).slice(-2) + ' ' + (10 + Math.floor(rnd() * 10)) + ':' + ('0' + Math.floor(rnd() * 60)).slice(-2),
           name: f + ' ' + last[Math.floor(rnd() * last.length)] + ' ' + last[Math.floor(rnd() * last.length)],
           phone: '01' + ['0', '1', '2', '5'][Math.floor(rnd() * 4)] + String(10000000 + Math.floor(rnd() * 89999999)),
-          church: DIOCESES[r][Math.floor(rnd() * DIOCESES[r].length)], region: r, age: 17 + Math.floor(rnd() * 12), gender: fem ? 'f' : 'm',
-          paid: paid, bus: rnd() < 0.7 ? 'bus' : 'self', pay: rnd() < 0.5 ? 'bank' : 'orange', status: st, notes: '', servant: by[r][Math.floor(rnd() * by[r].length)], updatedAt: '', updatedBy: '', cancelReason: st === 'cancelled' ? 'اعتذر' : '', refund: rf });
+          church: DIOCESES[r][Math.floor(rnd() * DIOCESES[r].length)], region: r,
+          paid: paid, bus: rnd() < 0.7 ? 'bus' : 'self', pay: rnd() < 0.5 ? 'bank' : 'orange', status: st, servant: by[r][Math.floor(rnd() * by[r].length)], updatedAt: '', updatedBy: '', cancelReason: st === 'cancelled' ? 'اعتذر' : '', refund: rf });
       }
     });
     db.log.push({ at: now(), user: 'admin', action: 'بداية وضع التجربة', target: '', details: 'بيانات تجريبية' });
