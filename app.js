@@ -141,7 +141,8 @@ async function start() {
 
 /* ---------------- nav / routing ---------------- */
 function views() {
-  if (isViewer()) return [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['online', 'تسجيل الـ Online', 'globe'], ['servants', 'الخدام', 'users'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']];
+  // مشاهدة فقط: لوحة التحكم والحجوزات (وحسابي عشان يغيّر كلمة السر)
+  if (isViewer()) return [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['account', 'حسابي', 'user']];
   return isAdmin()
     ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe'], ['checkin', 'الحضور', 'check'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']]
     : [['add', 'حجز جديد', 'plus'], ['bookings', 'حجوزاتي', 'list']].concat(S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
@@ -150,7 +151,7 @@ function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href=
 function route() {
   if (!S.user) return;
   const vs = views().map(v => v[0]); let v = location.hash.slice(1);
-  const sv = (isAdmin() || isViewer()) && v.startsWith('s-') ? v.slice(2) : '';
+  const sv = isAdmin() && v.startsWith('s-') ? v.slice(2) : '';
   if (!vs.includes(v) && !sv) v = vs[0];
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (sv ? 'servants' : v)));
   const m = $('#main'); m.innerHTML = '';

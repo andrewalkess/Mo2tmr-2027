@@ -345,7 +345,7 @@ function Core(A) {
 
     // ---------- تسجيل الـ Online (فورم طاليتشو) ----------
     onlineList: function (d, u) {
-      needView(u);
+      needAdmin(u);
       var items = onlineItems();
       if (!items) return { configured: false };
       return { configured: true, list: items.reverse() };
@@ -412,7 +412,7 @@ function Core(A) {
       return {};
     },
 
-    log: function (d, u) { needView(u); return { log: A.all('log').slice(-400).reverse() }; }
+    log: function (d, u) { needAdmin(u); return { log: A.all('log').slice(-400).reverse() }; }
   };
 
   function regionName(k) { var r = REGIONS.filter(function (x) { return x.k === k; })[0]; return r ? r.n : k; }
