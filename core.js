@@ -310,9 +310,9 @@ function Core(A) {
         return { ok: false, error: e && e.msg ? e.msg : 'حصل خطأ: ' + (e && e.message || e) };
       }
     },
-    ensureAdmin: function (username, password) {
+    ensureAdmin: function (username, password, name) {
       if (users().some(function (x) { return x.role === 'admin'; })) return false;
-      A.insert('users', newUser({ username: username, name: 'الأدمن', role: 'admin', region: 'all', password: password }));
+      A.insert('users', newUser({ username: username, name: name || 'الأدمن', role: 'admin', region: 'all', password: password }));
       return true;
     }
   };

@@ -311,9 +311,9 @@ function Core(A) {
         return { ok: false, error: e && e.msg ? e.msg : 'حصل خطأ: ' + (e && e.message || e) };
       }
     },
-    ensureAdmin: function (username, password) {
+    ensureAdmin: function (username, password, name) {
       if (users().some(function (x) { return x.role === 'admin'; })) return false;
-      A.insert('users', newUser({ username: username, name: 'الأدمن', role: 'admin', region: 'all', password: password }));
+      A.insert('users', newUser({ username: username, name: name || 'الأدمن', role: 'admin', region: 'all', password: password }));
       return true;
     }
   };
@@ -326,6 +326,7 @@ function Core(A) {
 // بيانات الأدمن الأولى — بتتستخدم مرة واحدة بس لما الحساب يتعمل
 var ADMIN_USERNAME = 'andrew';
 var ADMIN_PASSWORD = 'Andrew123';
+var ADMIN_NAME = 'Andrew';
 var TIMEZONE = 'Africa/Cairo';
 
 // التابات اللي في الشيت (+ تاب لكل خادم بيتعمل لوحده)
@@ -527,7 +528,11 @@ function setup() {
   Object.keys(SHEETS).forEach(sheet_);
   var s = GS.getSettings();
   if (!s || !s.title) GS.setSettings(DEFAULT_SETTINGS);
-  var created = Core(GS).ensureAdmin(ADMIN_USERNAME, ADMIN_PASSWORD);
+  var created = Core(GS).ensureAdmin(ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME);
+  // اسم الأدمن الظاهر
+  GS.all('users').forEach(function (u) {
+    if (String(u.username).toLowerCase() === ADMIN_USERNAME.toLowerCase() && u.name !== ADMIN_NAME) { u.name = ADMIN_NAME; GS.update('users', 'username', u.username, u); }
+  });
   GS.all('users').forEach(function (u) { servantTab_(u); });
   moneyTab_();
   ['Sheet1', 'ورقة1', 'الورقة1'].forEach(function (n) {
