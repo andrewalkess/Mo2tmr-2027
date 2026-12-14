@@ -29,8 +29,15 @@ var BOOK_COLS = ['id','createdAt','name','phone','region','church','bus','pay','
 var OLD_BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund','pay'];
 var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt','checkin'];
 var LOG_COLS  = ['at','user','action','target','details'];
-var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
+// تسجيل الـ Online (الشباب بيسجلوا بنفسهم → الأدمن بيأكد بعد الدفع)
+// تسجيل الـ Online = ردود فورم «طاليتشو». السيستم بيقرا شيت «التسجيلات» بتاع الفورم، والأدمن بيأكد بعد الدفع.
+// تاب Online عندنا بيسجل مين اتأكد وخد أنهي سيريال.
+var ONLINE_COLS = ['code','bookingId','confirmedAt','confirmedBy','paid','pay','name','phone'];
+var FORM_STATUS = { ACCEPTED: 'مقبول مبدئياً', CONFIRMED: 'مؤكد', WAITLIST: 'قائمة انتظار', REJECTED: 'مرفوض', DUPLICATE: 'مكرر', CANCELLED: 'ملغي' };
+var ONLINE_USER = { username: 'online', name: 'تسجيل أونلاين', role: 'servant', region: 'all' };
+var PUBLIC_ACTIONS = { info: 1, login: 1 };
+var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', caps: { cairo: 0, bahary: 0, qebly: 0 } };
+var WRITE_ACTIONS = { onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\D/g, '');
@@ -151,6 +158,36 @@ function Core(A) {
     (raw.house || []).forEach(function (e) { add(e, 'house', ''); });
     return { buses: raw.buses || {}, house: raw.house || [], byId: byId, unknown: unknown };
   }
+  // بيعمل حجز في Confirmed وبيدّيله السيريال (بيتنادي من الخدام ومن تأكيد الـ Online)
+  function createBooking(b, servant, forceStatus, paid, by, logMsg, price) {
+    var list = books();
+    dup(list, b.phone, null);
+    b.status = forceStatus || (hasRoom(list, b.region, null) ? 'confirmed' : 'waitlist');
+    b.price = (price === undefined || price === null || price === '') ? priceOf(b.bus) : Math.max(0, Math.round(Number(price) || 0));
+    // الحجز بيتسجل بعد الدفع — المبلغ مدفوع بالكامل إلا لو اتحدد غير كده
+    b.paid = (paid === null || paid === undefined || paid === '') ? b.price : Math.max(0, Math.round(Number(paid) || 0));
+    b.id = nextId(list); b.createdAt = A.now(); b.servant = servant; b.updatedAt = ''; b.updatedBy = ''; b.cancelReason = ''; b.refund = 0;
+    A.insert('bookings', b); log(by, logMsg || 'حجز جديد', b.id, b.name + ' — ' + regionName(b.region));
+    return b;
+  }
+  // صفوف فورم «طاليتشو» + هل اتأكدت عندنا ولا لأ
+  function onlineItems() {
+    var rows = A.formRows ? A.formRows(settings().formUrl) : null;
+    if (!rows) return null;
+    var conf = {}; A.all('online').forEach(function (o) { conf[String(o.code)] = o; });
+    var byPhone = {}; books().forEach(function (b) { if (b.status !== 'cancelled') byPhone[b.phone] = b; });
+    return rows.filter(function (r) { return r.code; }).map(function (r) {
+      var c = conf[r.code], phone = coreNormPhone(r.phone), other = !c && byPhone[phone];
+      r.phone = phone;
+      r.bookingId = c ? String(c.bookingId) : '';
+      r.confirmed = !!c;
+      r.alreadyBooked = other ? { id: other.id, servant: other.servant } : null;
+      r.bus = /باص/.test(r.transport) && !/غير/.test(r.transport) ? 'bus' : 'self';
+      r.region = /الإسكندرية|الاسكندرية/.test(r.gov) ? 'bahary' : /القاهرة|الجيزة/.test(r.gov) ? 'cairo' : '';
+      r.waiting = !c && (r.status === FORM_STATUS.ACCEPTED || r.status === FORM_STATUS.WAITLIST);
+      return r;
+    });
+  }
   function newUser(d) {
     var salt = A.uuid();
     return { username: str(d.username, 30).toLowerCase(), name: str(d.name, 80), role: d.role === 'admin' ? 'admin' : 'servant',
@@ -177,28 +214,20 @@ function Core(A) {
     boot: function (d, u) {
       var list = books(), res = { user: pub(u), settings: settings(), regions: REGIONS, stats: stats(list) };
       if (A.attendance) { var at = A.attendance(), n = 0; for (var k in at.buses) n += (at.buses[k] || []).length; res.stats.busIn = n; res.stats.selfIn = (at.house || []).length; }
-      if (u.role === 'admin') { res.bookings = list; res.users = users().map(pub); }
+      if (u.role === 'admin') { res.bookings = list; res.users = users().map(pub); try { res.onlinePending = onlineItems().filter(function (o) { return o.waiting; }).length; } catch (e) { res.onlinePending = 0; } }
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
       return res;
     },
 
     add: function (d, u) {
-      var s = settings(), list = books();
+      var s = settings();
       if (!s.open && u.role !== 'admin') err('الحجز مقفول حالياً، كلم الأدمن');
       var b = clean(d);
       if (u.role !== 'admin') {
         if (!u.region || u.region === 'all') err('الأدمن لسه ما حددلكش منطقة — كلمه');
         if (b.region !== u.region) err('مسموحلك تحجز لمنطقة ' + regionName(u.region) + ' بس');
       }
-      dup(list, b.phone, null);
-      b.status = hasRoom(list, b.region, null) ? 'confirmed' : 'waitlist';
-      if (u.role === 'admin' && STATUS[d.status]) b.status = d.status;
-      b.price = priceOf(b.bus);
-      // الخدام بيسجلوا اللي دفعوا بس — المبلغ بيتسجل مدفوع بالكامل على طول
-      b.paid = b.price;
-      b.id = nextId(list); b.createdAt = A.now(); b.servant = u.username; b.updatedAt = ''; b.updatedBy = ''; b.cancelReason = ''; b.refund = 0;
-      A.insert('bookings', b); log(u.username, 'حجز جديد', b.id, b.name + ' — ' + regionName(b.region));
-      return { booking: b };
+      return { booking: createBooking(b, u.username, u.role === 'admin' && STATUS[d.status] ? d.status : '', null, u.username) };
     },
 
     update: function (d, u) {
@@ -297,7 +326,7 @@ function Core(A) {
     settingsSave: function (d, u) {
       needAdmin(u);
       var caps = {}; REGIONS.forEach(function (r) { caps[r.k] = Math.max(0, Math.round(Number(d.caps && d.caps[r.k]) || 0)); });
-      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), busCount: Math.min(30, Math.max(1, Math.round(Number(d.busCount) || 8))), busCap: Math.min(150, Math.max(1, Math.round(Number(d.busCap) || 50))), caps: caps, dioceses: {} };
+      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), busCount: Math.min(30, Math.max(1, Math.round(Number(d.busCount) || 8))), busCap: Math.min(150, Math.max(1, Math.round(Number(d.busCap) || 50))), formUrl: str(d.formUrl, 300), caps: caps, dioceses: {} };
       REGIONS.forEach(function (r) {
         var seen = {}, arr = (d.dioceses && d.dioceses[r.k]) || [];
         s.dioceses[r.k] = arr.map(function (x) { return str(x, 60); }).filter(function (x) { if (!x || seen[x]) return false; seen[x] = 1; return true; });
@@ -305,6 +334,36 @@ function Core(A) {
       });
       A.setSettings(s); _settings = null; if (A.settingsChanged) A.settingsChanged(settings()); log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
       return { settings: settings() };
+    },
+
+    // ---------- تسجيل الـ Online (فورم طاليتشو) ----------
+    onlineList: function (d, u) {
+      needAdmin(u);
+      var items = onlineItems();
+      if (!items) return { configured: false };
+      return { configured: true, list: items.reverse() };
+    },
+    onlineConfirm: function (d, u) {
+      needAdmin(u);
+      var items = onlineItems(); if (!items) err('حط رابط شيت الفورم في الإعدادات الأول');
+      var r = items.filter(function (x) { return x.code === String(d.code); })[0]; if (!r) err('الطلب مش موجود في شيت الفورم');
+      if (r.confirmed) err('الطلب ده اتأكد قبل كده (سيريال ' + r.bookingId + ')');
+      var b = clean({ name: r.name, phone: r.phone, church: d.church, region: d.region, bus: d.bus || r.bus, pay: d.pay });
+      if ((settings().dioceses[b.region] || []).indexOf(b.church) < 0) err('اختار الإبراشية');
+      // السعر = المبلغ المطلوب في الفورم (لو المواصلات زي ما هي)، وإلا سعر الإعدادات
+      var nb = createBooking(b, ONLINE_USER.username, '', d.paid, u.username, 'تأكيد حجز أونلاين ' + r.code, b.bus === r.bus && Number(r.fee) ? Number(r.fee) : null);
+      A.insert('online', { code: r.code, bookingId: nb.id, confirmedAt: A.now(), confirmedBy: u.username, paid: nb.paid, pay: nb.pay, name: nb.name, phone: nb.phone });
+      try { A.formUpdate(settings().formUrl, r.code, { status: FORM_STATUS.CONFIRMED, paid: true, amount: nb.paid, note: 'سيريال ' + nb.id }); } catch (e) {}
+      return { booking: nb };
+    },
+    onlineReject: function (d, u) {
+      needAdmin(u);
+      var items = onlineItems(); if (!items) err('حط رابط شيت الفورم في الإعدادات الأول');
+      var r = items.filter(function (x) { return x.code === String(d.code); })[0]; if (!r) err('الطلب مش موجود');
+      if (r.confirmed) err('الطلب ده اتأكد واتحول لحجز — الغيه من الحجوزات');
+      A.formUpdate(settings().formUrl, r.code, { status: FORM_STATUS.REJECTED, note: str(d.reason, 200) || 'اترفض من الأدمن' });
+      log(u.username, 'رفض طلب أونلاين', r.code, r.name + (d.reason ? ' — ' + d.reason : ''));
+      return {};
     },
 
     // ---------- الحضور يوم المؤتمر ----------
@@ -355,7 +414,7 @@ function Core(A) {
       try {
         req = req || {};
         var fn = actions[req.action]; if (!fn) err('طلب غير معروف');
-        var run = function () { var u = (req.action === 'info' || req.action === 'login') ? null : auth(req.token); return fn(req, u); };
+        var run = function () { var u = PUBLIC_ACTIONS[req.action] ? null : auth(req.token); return fn(req, u); };
         return { ok: true, data: WRITE_ACTIONS[req.action] ? A.lock(run) : run() };
       } catch (e) {
         return { ok: false, error: e && e.msg ? e.msg : 'حصل خطأ: ' + (e && e.message || e) };

@@ -3,15 +3,15 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v11';
+  var KEY = 'confDemo_v13';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
   function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
   function now() { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
   var A = {
-    all: function (t) { return JSON.parse(JSON.stringify(db[t])); },
-    insert: function (t, o) { db[t].push(JSON.parse(JSON.stringify(o))); save(); },
+    all: function (t) { return JSON.parse(JSON.stringify(db[t] || [])); },
+    insert: function (t, o) { (db[t] = db[t] || []).push(JSON.parse(JSON.stringify(o))); save(); },
     update: function (t, k, v, o) { var i = db[t].findIndex(function (x) { return String(x[k]).toLowerCase() === String(v).toLowerCase(); }); if (i < 0) throw { msg: 'مش موجود' }; db[t][i] = JSON.parse(JSON.stringify(o)); save(); },
     remove: function (t, k, v) { db[t] = db[t].filter(function (x) { return String(x[k]) !== String(v); }); save(); },
     getSettings: function () { return JSON.parse(JSON.stringify(db.settings)); },
@@ -23,12 +23,14 @@ var Demo = (function () {
     uuid: function () { return Math.random().toString(36).slice(2) + Date.now().toString(36); },
     now: now,
     lock: function (fn) { return fn(); },
+    formRows: function () { return JSON.parse(JSON.stringify(db.form || [])); },
+    formUpdate: function (url, code, u) { (db.form || []).forEach(function (r) { if (r.code === code) { if (u.status) r.status = u.status; if (u.paid) r.paidFlag = true; if (u.amount !== undefined) r.paidAmount = u.amount; if (u.note) r.notes = (r.notes ? r.notes + ' | ' : '') + u.note; } }); save(); },
     attendance: function () { db.att = db.att || { buses: {}, house: [] }; return JSON.parse(JSON.stringify(db.att)); },
     attMark: function (kind, no, rec) { db.att = db.att || { buses: {}, house: [] }; if (kind === 'bus') (db.att.buses[no] = db.att.buses[no] || []).push(rec); else db.att.house.push(rec); save(); },
     attUnmark: function (id) { var f = function (a) { return a.filter(function (e) { return String(e.id) !== String(id); }); }; for (var k in db.att.buses) db.att.buses[k] = f(db.att.buses[k]); db.att.house = f(db.att.house); save(); }
   };
   function seed() {
-    db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, fee: 0, feeBus: 700, feeSelf: 500, caps: { cairo: 500, bahary: 220, qebly: 180 } } };
+    db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, formUrl: 'demo', fee: 0, feeBus: 700, feeSelf: 500, caps: { cairo: 500, bahary: 220, qebly: 180 } } };
     var c = Core(A);
     c.ensureAdmin('admin', 'admin123');
     var srv = [['mina', 'مينا عادل', 'cairo'], ['george', 'جورج سمير', 'cairo'], ['marco', 'ماركو نبيل', 'cairo'], ['peter', 'بيتر رامي', 'bahary'], ['kirollos', 'كيرلس عماد', 'bahary'], ['abanoub', 'أبانوب فادي', 'qebly']];
@@ -51,6 +53,12 @@ var Demo = (function () {
           paid: paid, bus: rnd() < 0.7 ? 'bus' : 'self', pay: rnd() < 0.5 ? 'bank' : 'orange', status: st, servant: by[r][Math.floor(rnd() * by[r].length)], updatedAt: '', updatedBy: '', cancelReason: st === 'cancelled' ? 'اعتذر' : '', refund: rf });
       }
     });
+    db.online = [];
+    db.form = [['TLT-0001', 'كيرلس مجدي فهيم جرجس', '01011112222', '30301010101234', 'ذكر', 21, 'القاهرة', 'عين شمس', 'هندسة', 'مارمرقس مصر الجديدة', 'أبونا بيشوي', '01000000001', 'بالباص (1250 جنيه)', 1250, 'مقبول مبدئياً', ''],
+      ['TLT-0002', 'ماريا عادل نصيف حنا', '01222223333', '30402020201234', 'أنثى', 20, 'الإسكندرية', 'الإسكندرية', 'تجارة', 'العذراء محرم بك', 'أبونا مرقس', '01000000002', 'من غير باص (950 جنيه)', 950, 'مقبول مبدئياً', ''],
+      ['TLT-0003', 'أندرو رامي سمير لبيب', '01133334444', '30205210101234', 'ذكر', 22, 'الجيزة', 'القاهرة', 'طب', 'مارجرجس الهرم', 'أبونا يوسف', '01000000003', 'بالباص (1250 جنيه)', 1250, 'قائمة انتظار', 'رقم 1 في الانتظار'],
+      ['TLT-0004', 'بيتر سامي', '01144445555', '30306301234567', 'ذكر', 26, 'القاهرة', 'حلوان', 'آداب', 'العذراء حلوان', 'أبونا داود', '01000000004', 'من غير باص (950 جنيه)', 950, 'مرفوض', 'السن 26 سنة']]
+      .map(function (x) { return { code: x[0], ts: now(), name: x[1], phone: x[2], nid: x[3], gender: x[4], birth: '', age: x[5], gov: x[6], university: x[7], faculty: x[8], church: x[9], father: x[10], fatherPhone: x[11], facebook: 'https://facebook.com/', idCard: 'https://drive.google.com/', uniCard: '', transport: x[12], fee: x[13], status: x[14], reason: x[15], contacted: false, paidFlag: false, paidAmount: '', notes: '' }; });
     db.log.push({ at: now(), user: 'admin', action: 'بداية وضع التجربة', target: '', details: 'بيانات تجريبية' });
     save();
   }

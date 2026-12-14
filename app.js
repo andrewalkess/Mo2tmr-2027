@@ -30,7 +30,8 @@ const I = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
   down: '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
-  check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>'
+  check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'
 };
 const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
@@ -88,7 +89,7 @@ const formData = f => Object.fromEntries(new FormData(f).entries());
 const regionName = k => k === 'all' ? 'كل المناطق' : (S.regions.find(r => r.k === k) || {}).n || k || '—';
 const regionTag = k => `<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span class="dot" style="--c:${RC[k] || 'var(--mut)'}"></span>${esc(regionName(k))}</span>`;
 const pill = st => `<span class="pill ${st}">${ST[st] || st}</span>`;
-const userName = u => (S.users.find(x => x.username === u) || {}).name || (S.user && S.user.username === u ? S.user.name : u);
+const userName = u => u === 'online' ? 'تسجيل أونلاين' : (S.users.find(x => x.username === u) || {}).name || (S.user && S.user.username === u ? S.user.name : u);
 const isAdmin = () => S.user && S.user.role === 'admin';
 
 /* ---------------- session ---------------- */
@@ -120,7 +121,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -140,10 +141,10 @@ async function start() {
 /* ---------------- nav / routing ---------------- */
 function views() {
   return isAdmin()
-    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['checkin', 'الحضور', 'check'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']]
+    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe'], ['checkin', 'الحضور', 'check'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']]
     : [['add', 'حجز جديد', 'plus'], ['bookings', 'حجوزاتي', 'list']].concat(S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
 }
-function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span></a>`).join(''); }
+function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}</a>`).join(''); }
 function route() {
   if (!S.user) return;
   const vs = views().map(v => v[0]); let v = location.hash.slice(1);
@@ -152,7 +153,7 @@ function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (sv ? 'servants' : v)));
   const m = $('#main'); m.innerHTML = '';
   if (sv) { vServant(m, sv); window.scrollTo(0, 0); return; }
-  ({ checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
+  ({ online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -496,6 +497,103 @@ function credDlg(name, user, pw) {
   $('#cp', m.el).onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); } catch (e) { toast('انسخ النص يدوي', 'bad'); } };
 }
 
+/* ---------------- تسجيل الـ Online (فورم طاليتشو) ---------------- */
+const ON = { tab: 'waiting', q: '', list: [] };
+const FST = { 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
+function vOnline(m) {
+  m.innerHTML = head('تسجيل الـ Online', 'الشباب اللي سجلوا من فورم «طاليتشو» — أكّد الحجز بعد ما يدفع، فيتنقل للحجوزات وياخد سيريال',
+    `<button class="btn" id="onRf">${ico('refresh')}تحديث</button>`) +
+  `<div class="citabs" style="grid-template-columns:repeat(3,1fr)">
+     <button data-t="waiting">مستنيين التأكيد <span id="onW"></span></button>
+     <button data-t="done">اتأكدوا <span id="onD"></span></button>
+     <button data-t="all">الكل <span id="onA"></span></button></div>
+   <div class="tools" style="margin-top:14px"><div class="search">${ico('search')}<input id="onQ" placeholder="الاسم أو الموبايل أو الكود أو الرقم القومي" value="${esc(ON.q)}"></div></div>
+   <div id="onList"><div class="empty"><span class="spin"></span></div></div>`;
+  const draw = () => {
+    $$('.citabs button', m).forEach(b => b.classList.toggle('on', b.dataset.t === ON.tab));
+    $('#onW').textContent = fmt(ON.list.filter(o => o.waiting).length);
+    $('#onD').textContent = fmt(ON.list.filter(o => o.confirmed).length);
+    $('#onA').textContent = fmt(ON.list.length);
+    const q = ON.q.trim().toLowerCase();
+    const rows = ON.list.filter(o => (ON.tab === 'all' || (ON.tab === 'waiting' ? o.waiting : o.confirmed)) &&
+      (!q || [o.name, o.phone, o.code, o.nid].some(v => String(v || '').toLowerCase().includes(q))));
+    $('#onList').innerHTML = rows.length ? rows.map(o => `<div class="card onc" data-code="${esc(o.code)}">
+      <div class="top"><div><b style="font-size:18px">${esc(o.name)}</b> <span class="code">${esc(o.code)}</span>
+        <div class="small mut"><span dir="ltr">${esc(o.phone)}</span> · ${esc(o.gov)} · ${o.age ? esc(o.age) + ' سنة' : ''} ${o.gender ? '· ' + esc(o.gender) : ''}</div></div>
+        <div style="text-align:end"><span class="pill ${FST[o.status] || 'off'}">${esc(o.status || '—')}</span>${o.confirmed ? `<div class="small" style="color:var(--ok);font-weight:700;margin-top:4px">سيريال ${esc(o.bookingId)}</div>` : ''}</div></div>
+      <div class="ongrid">
+        <div><span>الجامعة</span>${esc(o.university)} ${o.faculty ? '— ' + esc(o.faculty) : ''}</div>
+        <div><span>الكنيسة</span>${esc(o.church)}</div>
+        <div><span>أب الاعتراف</span>${esc(o.father)} <span dir="ltr">${esc(o.fatherPhone)}</span></div>
+        <div><span>المواصلات</span>${busTag(o.bus)} ${o.fee ? fmt(o.fee) + ' ج' : ''}</div>
+        <div><span>الرقم القومي</span><span dir="ltr">${esc(o.nid)}</span></div>
+        <div><span>اتسجل</span>${esc(o.ts)}</div>
+      </div>
+      ${o.reason ? `<div class="small" style="color:var(--warn);margin-top:6px">${esc(o.reason)}</div>` : ''}
+      ${o.notes ? `<div class="small mut" style="margin-top:4px">ملاحظات: ${esc(o.notes)}</div>` : ''}
+      ${o.alreadyBooked && !o.confirmed ? `<div class="msg bad" style="margin-top:8px">الرقم ده متسجل في الحجوزات عن طريق ${esc(userName(o.alreadyBooked.servant))} (سيريال ${esc(o.alreadyBooked.id)})</div>` : ''}
+      <div class="row" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        ${o.idCard && /^https:\/\//.test(o.idCard) ? `<a class="btn sm" href="${esc(o.idCard)}" target="_blank" rel="noopener">📄 البطاقة</a>` : ''}
+        ${o.uniCard && /^https:\/\//.test(o.uniCard) ? `<a class="btn sm" href="${esc(o.uniCard)}" target="_blank" rel="noopener">📄 الكارنيه</a>` : ''}
+        ${o.facebook && /^https:\/\//.test(o.facebook) ? `<a class="btn sm" href="${esc(o.facebook)}" target="_blank" rel="noopener">فيسبوك</a>` : ''}
+        ${/^01\d{9}$/.test(o.phone) ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
+        <span style="flex:1"></span>
+        ${o.confirmed ? '' : `${o.status !== 'مرفوض' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button>' : ''}<button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>✓ تأكيد الحجز</button>`}
+      </div></div>`).join('')
+      : `<div class="card empty">${ON.tab === 'waiting' ? 'مفيش حد مستني التأكيد' : 'مفيش حاجة هنا'}</div>`;
+  };
+  const load = btn => busy(btn, async () => {
+    try {
+      const d = await api('onlineList');
+      if (!d.configured) { $('#onList').innerHTML = '<div class="msg">لسه ما ربطتش شيت الفورم. روح <a href="#settings">الإعدادات</a> ← «ربط فورم طاليتشو» والصق رابط الشيت.</div>'; return; }
+      ON.list = d.list; S.onlinePending = ON.list.filter(o => o.waiting).length; buildNav(); $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === 'online')); draw();
+    } catch (e) { $('#onList').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; }
+  });
+  $$('.citabs button', m).forEach(b => b.onclick = () => { ON.tab = b.dataset.t; draw(); });
+  $('#onQ').oninput = e => { ON.q = e.target.value; draw(); };
+  $('#onRf').onclick = e => load(e.currentTarget);
+  $('#onList').addEventListener('click', async e => {
+    const a = e.target.closest('button[data-a]'); if (!a) return;
+    const o = ON.list.find(x => x.code === a.closest('.onc').dataset.code); if (!o) return;
+    if (a.dataset.a === 'rej') {
+      const reason = await ask('رفض طلب ' + o.name, 'الحالة في شيت الفورم هتبقى «مرفوض».', 'رفض', 'bad', 'السبب (اختياري)');
+      if (reason == null) return;
+      try { await api('onlineReject', { code: o.code, reason: reason.trim() }); toast('اترفض'); load(); } catch (x) { toast(x.message, 'bad'); }
+      return;
+    }
+    confirmOnline(o, () => load());
+  });
+  load();
+}
+function confirmOnline(o, done) {
+  const reg = o.region || '';
+  const md = modal({ title: 'تأكيد حجز ' + o.name,
+    body: `<div class="meta" style="color:var(--ink)"><span>${esc(o.code)}</span><span dir="ltr">${esc(o.phone)}</span><span>${esc(o.gov)}</span><span>الكنيسة: ${esc(o.church)}</span></div>
+    <form id="cf" class="grid" novalidate>
+      <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>
+      <label class="f full">الإبراشية<select name="church" required data-cur="${reg === 'cairo' ? 'القاهرة' : reg === 'bahary' ? 'الاسكندرية' : ''}"></select></label>
+      <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${o.bus === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
+      <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}">${n}</label>`).join('')}</div></div>
+      <label class="f">المبلغ المدفوع (جنيه)<input name="paid" type="number" min="0" inputmode="numeric" value="${esc(o.fee || priceOf(o.bus))}"></label>
+      <div class="full" id="cm"></div></form>`,
+    foot: `<button class="btn pri" id="cOk">✓ تأكيد ونقل للحجوزات</button><button class="btn" id="cNo">رجوع</button>` });
+  const f = $('#cf', md.el); wireDiocese(f);
+  $('#cNo', md.el).onclick = md.close;
+  $('#cOk', md.el).onclick = e => {
+    const d = formData(f);
+    if (!d.region) { $('#cm', md.el).innerHTML = '<div class="msg bad">اختار المنطقة</div>'; return; }
+    if (!d.church) { $('#cm', md.el).innerHTML = '<div class="msg bad">اختار الإبراشية</div>'; return; }
+    if (!d.pay) { $('#cm', md.el).innerHTML = '<div class="msg bad">اختار وسيلة الدفع</div>'; return; }
+    busy(e.currentTarget, async () => {
+      try {
+        const r = await api('onlineConfirm', Object.assign(d, { code: o.code }));
+        md.close(); toast(`✓ ${o.name} — سيريال ${r.booking.id}${r.booking.status === 'waitlist' ? ' (قائمة انتظار)' : ''}`);
+        refresh().catch(() => {}); done && done();
+      } catch (x) { $('#cm', md.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+    });
+  };
+}
+
 /* ---------------- الحضور: ركوب الباص / دخول البيت ---------------- */
 const CI = { tab: 'bus', q: '', region: '', list: [], buses: [], houseCount: 0, unknown: [], timer: null, busy: {}, busNo: Number((() => { try { return localStorage.getItem('confBusNo'); } catch (e) { return 0; } })()) || 0 };
 function vCheckin(m) {
@@ -643,6 +741,8 @@ function vSettings(m) {
     <div class="card"><h3>أسعار الاشتراك</h3><p class="small mut" style="margin:-6px 0 14px">الخادم بيختار باص أو لا، والسعر بيتحسب لوحده. تغيير السعر بيطبق على الحجوزات الجديدة بس.</p><div class="grid">
       <label class="f">🚌 بالباص (جنيه)<input name="feeBus" type="number" min="0" inputmode="numeric" value="${esc(s.feeBus)}"></label>
       <label class="f">من غير باص (جنيه)<input name="feeSelf" type="number" min="0" inputmode="numeric" value="${esc(s.feeSelf)}"></label></div></div>
+    <div class="card"><h3>ربط فورم «طاليتشو» (تسجيل الـ Online)</h3><p class="small mut" style="margin:-6px 0 14px">افتح شيت الفورم (اللي فيه تاب «التسجيلات») وانسخ الرابط من فوق والصقه هنا. الشيت لازم يكون على نفس حساب Google بتاع السيستم.</p>
+      <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label></div>
     <div class="card"><h3>الباصات</h3><p class="small mut" style="margin:-6px 0 14px">بيتعمل جدول لكل باص في تاب Bus في الشيت. لو غيّرت العدد أو السعة، اللي ركبوا بيفضلوا متسجلين.</p><div class="grid">
       <label class="f">عدد الباصات<input name="busCount" type="number" min="1" max="30" inputmode="numeric" value="${esc(s.busCount)}"></label>
       <label class="f">السعة لكل باص<input name="busCap" type="number" min="1" max="150" inputmode="numeric" value="${esc(s.busCap)}"></label></div></div>
@@ -659,7 +759,7 @@ function vSettings(m) {
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
     const dioceses = {}; S.regions.forEach(r => { dioceses[r.k] = String(d['dio_' + r.k] || '').split('\n').map(x => x.trim()).filter(Boolean); });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };

@@ -208,3 +208,8 @@ a.srv .row{display:flex;justify-content:space-between;font-size:14px;color:var(-
 .busc .bar{height:6px;margin:2px 0}.busc .bar i{background:var(--pri)}
 .busc.on{border-color:var(--pri);background:color-mix(in srgb,var(--pri) 8%,var(--card))}
 .busc.full .bar i{background:var(--bad)}.busc.full .small{color:var(--bad);font-weight:700}
+.badge{font-style:normal;background:var(--bad);color:#fff;border-radius:99px;font-size:12px;font-weight:800;padding:0 7px;margin-inline-start:auto;line-height:20px}
+@media(max-width:900px){.badge{position:absolute;margin:0;transform:translate(-14px,-10px)}aside nav a{position:relative}}
+.onc{margin-bottom:12px}.onc .top{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.ongrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:6px 16px;margin-top:10px;font-size:14px}
+.ongrid span:first-child{display:block;color:var(--mut);font-size:12px}

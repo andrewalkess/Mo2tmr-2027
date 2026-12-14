@@ -16,7 +16,8 @@ var SHEETS = {
   users: { name: 'Users', old: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة','تسجيل الحضور'],
     text: ['E:F', 'H:H'] },
-  log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] }
+  log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] },
+  online: { name: 'Online', cols: ONLINE_COLS, head: ['كود الحجز (الفورم)','السيريال','وقت التأكيد','أكّده','المدفوع','وسيلة الدفع','الاسم','الموبايل'], text: ['A:A', 'B:B', 'C:C', 'H:H'] }
 };
 var OLD_BOOK_HEAD_MARK = 'السن'; // لو العمود ده موجود يبقى التاب بالترتيب القديم
 
@@ -25,12 +26,12 @@ var CELL_MAPS = (function () {
   return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, active: { 'true': 'نعم', 'false': 'لا' }, checkin: { 'true': 'نعم', 'false': 'لا' } };
 })();
 
-function toCell_(k, v) {
+function toCell_(k, v, t) {
   var m = CELL_MAPS[k];
   if (m && m[String(v)] != null) return m[String(v)];
   return v == null ? '' : v;
 }
-function fromCell_(k, v) {
+function fromCell_(k, v, t) {
   if (v instanceof Date) v = Utilities.formatDate(v, TIMEZONE, 'yyyy-MM-dd HH:mm');
   if (k === 'region' && (v === 'القاهرة' || v === 'الجيزة')) return 'cairo'; // المنطقتين اتدمجوا
   if (k === 'checkin') return v === true || v === 'نعم' || v === 'true';
@@ -80,7 +81,7 @@ function migrateBookings_(s) {
 function servantTab_(u) {
   if (!u || (u.role !== 'servant' && u.role !== 'admin')) return;
   var ss = SpreadsheetApp.getActiveSpreadsheet(), key = "L = '" + String(u.username).replace(/'/g, '') + "'";
-  var name = ((u.role === 'admin' ? 'أدمن - ' : 'خادم - ') + (u.name || u.username)).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
+  var name = (u.username === ONLINE_USER.username ? 'أونلاين - مؤكدين' : (u.role === 'admin' ? 'أدمن - ' : 'خادم - ') + (u.name || u.username)).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
   ss.getSheets().forEach(function (sh) { var f = sh.getRange(1, 1).getFormula(); if (f && f.indexOf(key) >= 0) found = sh; });
   if (!found) {
     try { found = ss.insertSheet(name); } catch (e) { found = ss.insertSheet(name + ' (' + u.username + ')'); }
@@ -105,7 +106,7 @@ function moneyTab_() {
   var head = ['اسم المستخدم', 'الخادم', 'المنطقة', 'الحجوزات', 'الملغي', 'بنك', 'أورنج كاش', 'الإجمالي', 'المرتجعات'];
   sh.getRange(1, 1).setValue('فلوس كل خادم').setFontWeight('bold').setFontSize(14);
   sh.getRange(2, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
-  var users = GS.all('users').filter(function (u) { return u.role === 'servant' || u.role === 'admin'; });
+  var users = GS.all('users').filter(function (u) { return u.role === 'servant' || u.role === 'admin'; }).concat([ONLINE_USER]);
   users.forEach(function (u, i) {
     var r = i + 3, a = '$A' + r;
     sh.getRange(r, 1, 1, 3).setValues([[u.username, u.name || u.username, toCell_('region', u.region || 'all')]]);
@@ -230,6 +231,72 @@ function attPut_(L, kind, no, e) {
   return false;
 }
 
+/* ============================================================
+   ربط فورم «طاليتشو»: بنقرا تاب «التسجيلات» من شيت الفورم (بالرابط اللي في الإعدادات)
+   ولما الأدمن يأكد، بنكتب في نفس الشيت: الحالة = مؤكد، دفع؟ = ✓، المبلغ المدفوع، وملاحظة بالسيريال.
+   ============================================================ */
+var FORM_SHEET = 'التسجيلات';
+var FORM_MAP = { code: 'كود الحجز', ts: 'وقت التسجيل', name: 'الاسم', phone: 'الموبايل', nid: 'الرقم القومي', gender: 'النوع',
+  birth: 'تاريخ الميلاد', age: 'السن', gov: 'محافظة البطاقة', university: 'الجامعة', faculty: 'الكلية', church: 'الكنيسة',
+  father: 'أب الاعتراف', fatherPhone: 'تليفون أب الاعتراف', facebook: 'فيسبوك', idCard: 'البطاقة', uniCard: 'الكارنيه',
+  transport: 'المواصلات', fee: 'المبلغ المطلوب', status: 'الحالة', reason: 'السبب / ملاحظات النظام', contacted: 'اتواصلنا؟',
+  paidFlag: 'دفع؟', paidAmount: 'المبلغ المدفوع', notes: 'ملاحظات اللجنة' };
+var FORM_LINKS = { facebook: 1, idCard: 1, uniCard: 1 };
+
+function formSheet_(url) {
+  var u = String(url || '').trim(); if (!u) return null;
+  var m = u.match(/\/d\/([a-zA-Z0-9_-]{20,})/) || u.match(/^([a-zA-Z0-9_-]{25,})$/);
+  if (!m) throw { msg: 'رابط شيت الفورم مش مظبوط — انسخه من شريط العنوان وهو مفتوح' };
+  var sh;
+  try { sh = SpreadsheetApp.openById(m[1]).getSheetByName(FORM_SHEET); } catch (e) { throw { msg: 'مش قادر أفتح شيت الفورم — اتأكد إن الرابط صح وإنه بتاع نفس الحساب' }; }
+  if (!sh) throw { msg: 'مش لاقي تاب «' + FORM_SHEET + '» في شيت الفورم' };
+  return sh;
+}
+function formHead_(sh) {
+  var w = sh.getLastColumn(), head = sh.getRange(1, 1, 1, w).getValues()[0].map(function (h) { return String(h).trim(); }), idx = {};
+  for (var k in FORM_MAP) idx[k] = head.indexOf(FORM_MAP[k]);
+  return { w: w, idx: idx };
+}
+function linkOf_(formula, value) {
+  var m = String(formula || '').match(/HYPERLINK\(\s*"([^"]+)"/i);
+  if (m) return m[1];
+  var v = String(value || '').trim();
+  return /^https?:\/\//i.test(v) ? v : '';
+}
+function formRows_(url) {
+  var sh = formSheet_(url); if (!sh) return null;
+  var n = sh.getLastRow(); if (n < 2) return [];
+  var H = formHead_(sh), rng = sh.getRange(2, 1, n - 1, H.w), vals = rng.getValues(), fx = rng.getFormulas();
+  if (H.idx.code < 0) throw { msg: 'شيت الفورم مافيهوش عمود «كود الحجز»' };
+  return vals.map(function (r, i) {
+    var o = { row: i + 2 };
+    for (var k in FORM_MAP) {
+      var j = H.idx[k]; if (j < 0) { o[k] = ''; continue; }
+      var v = r[j];
+      if (FORM_LINKS[k]) v = linkOf_(fx[i][j], v);
+      else if (v instanceof Date) v = Utilities.formatDate(v, TIMEZONE, k === 'birth' ? 'yyyy-MM-dd' : 'yyyy-MM-dd HH:mm');
+      o[k] = (v === true || v === false) ? v : String(v == null ? '' : v).trim();
+    }
+    return o;
+  }).filter(function (o) { return o.code; });
+}
+function formUpdate_(url, code, upd) {
+  var sh = formSheet_(url); if (!sh) return;
+  var H = formHead_(sh), n = sh.getLastRow(); if (n < 2) return;
+  var codes = sh.getRange(2, H.idx.code + 1, n - 1, 1).getValues();
+  for (var i = 0; i < codes.length; i++) if (String(codes[i][0]).trim() === String(code)) {
+    var row = i + 2, set = function (k, v) { if (H.idx[k] >= 0) sh.getRange(row, H.idx[k] + 1).setValue(v); };
+    if (upd.status) set('status', upd.status);
+    if (upd.paid) set('paidFlag', true);
+    if (upd.amount !== undefined) set('paidAmount', upd.amount);
+    if (upd.note && H.idx.notes >= 0) {
+      var cell = sh.getRange(row, H.idx.notes + 1), old = String(cell.getValue() || '');
+      cell.setValue(old ? old + ' | ' + upd.note : upd.note);
+    }
+    return;
+  }
+}
+
 var PROPS_KEY = 'settings';
 
 var GS = {
@@ -238,11 +305,11 @@ var GS = {
     if (n < 2) return [];
     return s.getRange(2, 1, n - 1, c.cols.length).getValues()
       .filter(function (r) { return String(r[0]) !== ''; })
-      .map(function (r) { var o = {}; c.cols.forEach(function (k, i) { o[k] = fromCell_(k, r[i]); }); return o; });
+      .map(function (r) { var o = {}; c.cols.forEach(function (k, i) { o[k] = fromCell_(k, r[i], t); }); return o; });
   },
   insert: function (t, obj) {
     var c = SHEETS[t];
-    sheet_(t).appendRow(c.cols.map(function (k) { return toCell_(k, obj[k]); }));
+    sheet_(t).appendRow(c.cols.map(function (k) { return toCell_(k, obj[k], t); }));
   },
   rowOf_: function (t, key, val) {
     var c = SHEETS[t], s = sheet_(t), n = s.getLastRow(), col = c.cols.indexOf(key) + 1;
@@ -254,7 +321,7 @@ var GS = {
   update: function (t, key, val, obj) {
     var c = SHEETS[t], row = GS.rowOf_(t, key, val);
     if (row < 0) throw { msg: 'السجل مش موجود في الشيت' };
-    sheet_(t).getRange(row, 1, 1, c.cols.length).setValues([c.cols.map(function (k) { return toCell_(k, obj[k]); })]);
+    sheet_(t).getRange(row, 1, 1, c.cols.length).setValues([c.cols.map(function (k) { return toCell_(k, obj[k], t); })]);
   },
   remove: function (t, key, val) {
     var row = GS.rowOf_(t, key, val);
@@ -274,6 +341,8 @@ var GS = {
     return o;
   },
   setSettings: function (s) { PropertiesService.getScriptProperties().setProperty(PROPS_KEY, JSON.stringify(s)); },
+  formRows: function (url) { return formRows_(url); },
+  formUpdate: function (url, code, upd) { formUpdate_(url, code, upd); },
   attendance: function () { return readAtt_(attLayout_()); },
   attMark: function (kind, no, rec) {
     var L = attLayout_(); if (!L) { attTabs_(Core(GS).settingsForTabs()); L = attLayout_(); }
@@ -325,6 +394,7 @@ function setup() {
     if (String(u.username).toLowerCase() === ADMIN_USERNAME.toLowerCase() && u.name !== ADMIN_NAME) { u.name = ADMIN_NAME; GS.update('users', 'username', u.username, u); }
   });
   GS.all('users').forEach(function (u) { servantTab_(u); });
+  servantTab_(ONLINE_USER);
   moneyTab_();
   attTabs_(Core(GS).settingsForTabs());
   ['Sheet1', 'ورقة1', 'الورقة1'].forEach(function (n) {
