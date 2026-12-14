@@ -270,8 +270,8 @@ function Core(A) {
    ============================================================ */
 
 // ⚠️ غيّر كلمة السر دي قبل ما تشغّل setup — دي كلمة سر الأدمن الأولى
-var ADMIN_USERNAME = 'admin';
-var ADMIN_PASSWORD = 'Admin@2026';
+var ADMIN_USERNAME = 'andrew';
+var ADMIN_PASSWORD = 'Andrew123';
 var TIMEZONE = 'Africa/Cairo';
 
 var SHEETS = {
