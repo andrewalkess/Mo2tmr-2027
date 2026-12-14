@@ -409,6 +409,52 @@ function servantTab_(u) {
   }
 }
 
+/* تاب Money: فلوس كل خادم (بنك / أورنج / الإجمالي / المرتجعات / الصافي) + تفاصيل فلوس كل شاب.
+   كله معادلات بتقرا من Confirmed، فبيتحدث لوحده مع كل حجز. بيتبني تاني لما خادم يتضاف أو يتعدل. */
+var MONEY_TAB = 'Money';
+function moneyTab_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(MONEY_TAB);
+  if (!sh) { sh = ss.insertSheet(MONEY_TAB); }
+  sh.clear(); sh.setRightToLeft(true); sh.setFrozenRows(2);
+  var C = 'Confirmed!', L = C + '$L:$L', K = C + '$K:$K', H = C + '$H:$H', J = C + '$J:$J', M = C + '$M:$M';
+  var bank = toCell_('pay', 'bank'), orange = toCell_('pay', 'orange'), canc = toCell_('status', 'cancelled');
+  var head = ['اسم المستخدم', 'الخادم', 'المنطقة', 'الحجوزات', 'الملغي', 'بنك', 'أورنج كاش', 'إجمالي المحصّل', 'المرتجعات', 'مرتجع بنك', 'مرتجع أورنج', 'الصافي معاه'];
+  sh.getRange(1, 1).setValue('فلوس كل خادم').setFontWeight('bold').setFontSize(14);
+  sh.getRange(2, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
+  var users = GS.all('users').filter(function (u) { return u.role === 'servant' || u.role === 'admin'; });
+  users.forEach(function (u, i) {
+    var r = i + 3, a = '$A' + r;
+    sh.getRange(r, 1, 1, 3).setValues([[u.username, u.name || u.username, toCell_('region', u.region || 'all')]]);
+    sh.getRange(r, 4, 1, 9).setFormulas([[
+      '=COUNTIFS(' + L + ',' + a + ',' + K + ',"<>' + canc + '")',
+      '=COUNTIFS(' + L + ',' + a + ',' + K + ',"' + canc + '")',
+      '=SUMIFS(' + J + ',' + L + ',' + a + ',' + H + ',"' + bank + '")',
+      '=SUMIFS(' + J + ',' + L + ',' + a + ',' + H + ',"' + orange + '")',
+      '=SUMIFS(' + J + ',' + L + ',' + a + ')',
+      '=SUMIFS(' + M + ',' + L + ',' + a + ')',
+      '=SUMIFS(' + M + ',' + L + ',' + a + ',' + H + ',"' + bank + '")',
+      '=SUMIFS(' + M + ',' + L + ',' + a + ',' + H + ',"' + orange + '")',
+      '=H' + r + '-I' + r
+    ]]);
+  });
+  var last = users.length + 2, t = last + 1;
+  sh.getRange(t, 1, 1, 3).setValues([['', 'الإجمالي', '']]);
+  if (users.length) sh.getRange(t, 4, 1, 9).setFormulas([['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'].map(function (c) { return '=SUM(' + c + '3:' + c + last + ')'; })]);
+  sh.getRange(t, 1, 1, head.length).setFontWeight('bold').setBackground('#eef0f3');
+  // صافي كل وسيلة (بعد المرتجعات)
+  sh.getRange(t + 2, 2, 3, 2).setValues([['صافي بنك', ''], ['صافي أورنج كاش', ''], ['الصافي الكلي', '']]);
+  sh.getRange(t + 2, 3, 3, 1).setFormulas([['=F' + t + '-J' + t], ['=G' + t + '-K' + t], ['=L' + t]]);
+  sh.getRange(t + 2, 2, 3, 2).setFontWeight('bold');
+  sh.getRange(3, 4, Math.max(1, t + 4), 9).setNumberFormat('#,##0');
+  sh.getRange(t + 2, 3, 3, 1).setNumberFormat('#,##0');
+  sh.hideColumns(1);
+  // تفاصيل فلوس كل شاب (على الجنب)
+  var D = 15; // العمود O
+  sh.getRange(1, D).setValue('تفاصيل فلوس كل شاب').setFontWeight('bold').setFontSize(14);
+  sh.getRange(2, D).setFormula('=QUERY(Confirmed!A:P,"select A, C, L, F, H, J, M, J-M, K where A is not null label A \'السيريال\', C \'الاسم\', L \'الخادم\', F \'الإبراشية\', H \'وسيلة الدفع\', J \'المدفوع\', M \'المرتجع\', J-M \'الصافي\', K \'الحالة\'",1)');
+  sh.getRange(2, D, 1, 9).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
+}
+
 var PROPS_KEY = 'settings';
 
 var GS = {
@@ -453,7 +499,7 @@ var GS = {
     return o;
   },
   setSettings: function (s) { PropertiesService.getScriptProperties().setProperty(PROPS_KEY, JSON.stringify(s)); },
-  userChanged: function (u) { try { servantTab_(u); } catch (e) {} },
+  userChanged: function (u) { try { servantTab_(u); } catch (e) {} try { moneyTab_(); } catch (e) {} },
   tokenGet: function (t) { return CacheService.getScriptCache().get('t_' + t); },
   tokenPut: function (t, u) { CacheService.getScriptCache().put('t_' + t, u, 21600); },
   tokenRemove: function (t) { if (t) CacheService.getScriptCache().remove('t_' + t); },
@@ -487,6 +533,7 @@ function setup() {
   if (!s || !s.title) GS.setSettings(DEFAULT_SETTINGS);
   var created = Core(GS).ensureAdmin(ADMIN_USERNAME, ADMIN_PASSWORD);
   GS.all('users').forEach(function (u) { servantTab_(u); });
+  moneyTab_();
   ['Sheet1', 'ورقة1', 'الورقة1'].forEach(function (n) {
     var def = ss.getSheetByName(n);
     if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);

@@ -495,11 +495,13 @@ function credDlg(name, user, pw) {
 
 /* ---------------- servants (admin) ---------------- */
 function servantStats(username) {
+  // الفلوس بتتحسب على كل الحجوزات (حتى الملغية) وبعدين المرتجع بيتخصم → الصافي = اللي فعلاً مع الخادم
   const all = S.bookings.filter(b => b.servant === username), act = all.filter(b => b.status !== 'cancelled');
-  const sum = f => act.filter(f).reduce((a, b) => a + b.paid, 0);
-  return { all, act, n: act.length, paid: sum(() => true), bank: sum(b => b.pay === 'bank'), orange: sum(b => b.pay === 'orange'),
-    bus: act.filter(b => b.bus === 'bus').length, self: act.filter(b => b.bus === 'self').length,
-    cancelled: all.length - act.length, refund: all.reduce((a, b) => a + (b.refund || 0), 0) };
+  const sum = (f, k) => all.filter(f).reduce((a, b) => a + (Number(b[k || 'paid']) || 0), 0);
+  const paid = sum(() => true), refund = sum(() => true, 'refund');
+  return { all, act, n: act.length, paid, refund, net: paid - refund,
+    bank: sum(b => b.pay === 'bank') - sum(b => b.pay === 'bank', 'refund'), orange: sum(b => b.pay === 'orange') - sum(b => b.pay === 'orange', 'refund'),
+    bus: act.filter(b => b.bus === 'bus').length, self: act.filter(b => b.bus === 'self').length, cancelled: all.length - act.length };
 }
 function vServants(m) {
   const list = S.users.filter(u => u.role === 'servant');
@@ -508,7 +510,7 @@ function vServants(m) {
     <div class="top"><div><h3>${esc(u.name)}</h3><div class="small mut">${u.region && u.region !== 'all' ? esc(regionName(u.region)) : 'من غير منطقة'}${u.active ? '' : ' · موقوف'}</div></div><span class="num">${fmt(x.n)}</span></div>
     <div class="row"><span>🚌 باص ${fmt(x.bus)}</span><span>من غير باص ${fmt(x.self)}</span></div>
     <div class="row"><span>بنك ${fmt(x.bank)} ج</span><span>أورنج ${fmt(x.orange)} ج</span></div>
-    <div class="row" style="color:var(--ink);font-weight:700"><span>الإجمالي</span><span>${fmt(x.paid)} ج</span></div></a>`; }).join('')}</div>`
+    <div class="row" style="color:var(--ink);font-weight:700"><span>الصافي معاه</span><span>${fmt(x.net)} ج</span></div></a>`; }).join('')}</div>`
   : '<div class="card empty">لسه مفيش خدام. ضيفهم من صفحة المستخدمين.</div>');
   $('#rf').onclick = e => reload(e.currentTarget);
 }
@@ -521,9 +523,9 @@ function vServant(m, username) {
     `<a class="btn" href="#servants">← كل الخدام</a><button class="btn" id="rf">${ico('refresh')}تحديث</button><button class="btn" id="xs">${ico('down')}Excel</button>`) +
   `<div class="kpis">
     <div class="card kpi"><span>سجّل</span><b>${fmt(x.n)}</b><small>${x.cancelled ? fmt(x.cancelled) + ' ملغي' : 'شاب'}</small></div>
-    <div class="card kpi"><span>الفلوس اللي معاه</span><b>${fmt(x.paid - x.refund)} ج</b><small>${x.refund ? 'بعد خصم مرتجع ' + fmt(x.refund) + ' ج' : '&nbsp;'}</small></div>
-    <div class="card kpi"><span>بنك</span><b>${fmt(x.bank)} ج</b><small>&nbsp;</small></div>
-    <div class="card kpi"><span>أورنج كاش</span><b style="color:#d96500">${fmt(x.orange)} ج</b><small>&nbsp;</small></div>
+    <div class="card kpi"><span>الفلوس اللي معاه</span><b>${fmt(x.net)} ج</b><small>${x.refund ? 'حصّل ' + fmt(x.paid) + ' ورجّع ' + fmt(x.refund) + ' ج' : '&nbsp;'}</small></div>
+    <div class="card kpi"><span>بنك (صافي)</span><b>${fmt(x.bank)} ج</b><small>&nbsp;</small></div>
+    <div class="card kpi"><span>أورنج كاش (صافي)</span><b style="color:#d96500">${fmt(x.orange)} ج</b><small>&nbsp;</small></div>
     <div class="card kpi"><span>المواصلات</span><b>🚌 ${fmt(x.bus)}</b><small>${fmt(x.self)} من غير باص</small></div>
   </div>
   <div class="tbl"><table class="stack"><thead><tr><th>السيريال</th><th>الاسم</th><th>الموبايل</th><th>الإبراشية</th><th>المدفوع</th><th>الحالة</th><th>اتسجل</th></tr></thead><tbody>
