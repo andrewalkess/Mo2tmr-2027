@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v2';
+  var KEY = 'confDemo_v3';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
@@ -25,7 +25,7 @@ var Demo = (function () {
     lock: function (fn) { return fn(); }
   };
   function seed() {
-    db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, fee: 600, caps: { cairo: 300, giza: 200, bahary: 220, qebly: 180 } } };
+    db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, fee: 0, feeBus: 700, feeSelf: 500, caps: { cairo: 300, giza: 200, bahary: 220, qebly: 180 } } };
     var c = Core(A);
     c.ensureAdmin('admin', 'admin123');
     var srv = [['mina', 'مينا عادل', 'cairo'], ['george', 'جورج سمير', 'cairo'], ['marco', 'ماركو نبيل', 'giza'], ['peter', 'بيتر رامي', 'bahary'], ['kirollos', 'كيرلس عماد', 'bahary'], ['abanoub', 'أبانوب فادي', 'qebly']];

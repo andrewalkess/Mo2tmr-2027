@@ -11,10 +11,10 @@ var REGIONS = [
 var STATUS = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'ملغي' };
 var ROLES = { admin: 'أدمن', servant: 'خادم' };
 var BUS = { bus: 'باص', self: 'من غير باص' };
-var BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus'];
+var BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price'];
 var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt'];
 var LOG_COLS  = ['at','user','action','target','details'];
-var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, caps: { cairo: 0, giza: 0, bahary: 0, qebly: 0 } };
+var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, caps: { cairo: 0, giza: 0, bahary: 0, qebly: 0 } };
 var WRITE_ACTIONS = { add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
 
 function coreNormPhone(p) {
@@ -36,6 +36,7 @@ function Core(A) {
     if (typeof o.caps === 'string') { try { o.caps = JSON.parse(o.caps); } catch (e) { o.caps = {}; } }
     o.open = (o.open === true || o.open === 'true' || o.open === 'TRUE');
     o.fee = Number(o.fee) || 0;
+    o.feeBus = Number(o.feeBus) || o.fee; o.feeSelf = Number(o.feeSelf) || o.fee;
     REGIONS.forEach(function (r) { o.caps[r.k] = Number(o.caps[r.k]) || 0; });
     return o;
   }
@@ -45,14 +46,17 @@ function Core(A) {
     return users().filter(function (x) { return String(x.username).toLowerCase() === name; })[0];
   }
   function books() {
+    var st = settings();
     return A.all('bookings').map(function (b) {
       b.id = String(b.id); b.phone = coreNormPhone(b.phone); b.paid = Number(b.paid) || 0;
       b.age = (b.age === '' || b.age == null) ? '' : (Number(b.age) || '');
       if (!STATUS[b.status]) b.status = 'confirmed';
       if (!BUS[b.bus]) b.bus = '';
+      b.price = (b.price === '' || b.price == null) ? priceOf(b.bus, st) : (Number(b.price) || 0);
       return b;
     });
   }
+  function priceOf(bus, s) { s = s || settings(); return bus === 'bus' ? s.feeBus : bus === 'self' ? s.feeSelf : 0; }
   function findBook(list, id) { var b = list.filter(function (x) { return x.id === String(id); })[0]; if (!b) err('الحجز مش موجود'); return b; }
   function log(user, action, target, details) { A.insert('log', { at: A.now(), user: user, action: action, target: target || '', details: details || '' }); }
   function auth(token) {
@@ -89,11 +93,11 @@ function Core(A) {
   }
   function nextId(list) { var m = 1000; list.forEach(function (b) { var n = Number(b.id); if (n > m) m = n; }); return String(m + 1); }
   function stats(list) {
-    var s = { total: 0, confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, bus: 0, self: 0, regions: {} };
-    REGIONS.forEach(function (r) { s.regions[r.k] = { confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, bus: 0, self: 0 }; });
+    var s = { total: 0, confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, due: 0, bus: 0, self: 0, regions: {} };
+    REGIONS.forEach(function (r) { s.regions[r.k] = { confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, due: 0, bus: 0, self: 0 }; });
     list.forEach(function (b) {
       var r = s.regions[b.region]; s[b.status]++; if (r) r[b.status]++;
-      if (b.status !== 'cancelled') { s.total++; s.paid += b.paid; if (r) r.paid += b.paid; if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } }
+      if (b.status !== 'cancelled') { var dd = Math.max(0, b.price - b.paid); s.total++; s.paid += b.paid; s.due += dd; if (r) { r.paid += b.paid; r.due += dd; } if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } }
     });
     return s;
   }
@@ -137,6 +141,8 @@ function Core(A) {
       dup(list, b.phone, null);
       b.status = hasRoom(list, b.region, null) ? 'confirmed' : 'waitlist';
       if (u.role === 'admin' && STATUS[d.status]) b.status = d.status;
+      b.price = priceOf(b.bus);
+      if (u.role !== 'admin') b.paid = 0;
       b.id = nextId(list); b.createdAt = A.now(); b.servant = u.username; b.updatedAt = ''; b.updatedBy = ''; b.cancelReason = '';
       A.insert('bookings', b); log(u.username, 'حجز جديد', b.id, b.name + ' — ' + regionName(b.region));
       return { booking: b };
@@ -150,6 +156,9 @@ function Core(A) {
       var nb = {}; for (var k in old) nb[k] = old[k];
       for (var f in b) { if (String(old[f]) !== String(b[f])) changes.push(f); nb[f] = b[f]; }
       if (status !== old.status) changes.push('status');
+      var np = (d.price === '' || d.price == null) ? (old.bus !== nb.bus ? priceOf(nb.bus) : old.price) : Math.max(0, Math.round(Number(d.price) || 0));
+      if (String(np) !== String(old.price)) changes.push('price');
+      nb.price = np;
       nb.status = status; nb.cancelReason = status === 'cancelled' ? str(d.cancelReason, 200) : '';
       if (d.servant != null && d.servant !== old.servant && findUser(d.servant)) { nb.servant = findUser(d.servant).username; changes.push('servant'); }
       nb.updatedAt = A.now(); nb.updatedBy = u.username;
@@ -227,7 +236,7 @@ function Core(A) {
     settingsSave: function (d, u) {
       needAdmin(u);
       var caps = {}; REGIONS.forEach(function (r) { caps[r.k] = Math.max(0, Math.round(Number(d.caps && d.caps[r.k]) || 0)); });
-      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: Math.max(0, Number(d.fee) || 0), caps: caps };
+      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), caps: caps };
       A.setSettings(s); log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
       return { settings: settings() };
     },
@@ -267,7 +276,7 @@ var TIMEZONE = 'Africa/Cairo';
 
 var SHEETS = {
   bookings: { name: 'الحجوزات', cols: BOOK_COLS,
-    head: ['رقم الحجز','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات'] },
+    head: ['رقم الحجز','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر'] },
   users: { name: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'] },
   log: { name: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'] },
@@ -345,7 +354,7 @@ var GS = {
   setSettings: function (s) {
     var sh = sheet_('settings'), n = sh.getLastRow();
     if (n > 1) sh.getRange(2, 1, n - 1, 2).clearContent();
-    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['caps', JSON.stringify(s.caps)]];
+    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['feeBus', s.feeBus], ['feeSelf', s.feeSelf], ['caps', JSON.stringify(s.caps)]];
     sh.getRange(2, 1, rows.length, 2).setValues(rows);
   },
   tokenGet: function (t) { return CacheService.getScriptCache().get('t_' + t); },

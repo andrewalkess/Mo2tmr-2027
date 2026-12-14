@@ -12,6 +12,7 @@ const fmt = n => Number(n || 0).toLocaleString('en-US');
 const ST = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'ملغي' };
 const ROLE = { admin: 'أدمن', servant: 'خادم' };
 const BUS = { bus: 'باص', self: 'من غير باص' };
+const priceOf = v => v === 'bus' ? S.settings.feeBus : v === 'self' ? S.settings.feeSelf : 0;
 const busTag = v => BUS[v] ? `<span class="pill ${v === 'bus' ? 'bus' : 'off'}">${BUS[v]}</span>` : '<span class="mut">—</span>';
 const RC = { cairo: 'var(--cairo)', giza: 'var(--giza)', bahary: 'var(--bahary)', qebly: 'var(--qebly)' };
 const PAGE = 50;
@@ -157,7 +158,6 @@ async function reload(btn) { await busy(btn, async () => { try { await refresh()
 function vDash(m) {
   const st = S.stats, s = S.settings, caps = s.caps;
   const capTotal = S.regions.reduce((a, r) => a + (caps[r.k] || 0), 0);
-  const due = s.fee ? s.fee * (st.confirmed + st.waitlist) - st.paid : 0;
   const bySrv = {};
   S.bookings.filter(b => b.status !== 'cancelled').forEach(b => { (bySrv[b.servant] ??= { n: 0, r: {} }).n++; bySrv[b.servant].r[b.region] = (bySrv[b.servant].r[b.region] || 0) + 1; });
   const srv = Object.entries(bySrv).sort((a, b) => b[1].n - a[1].n);
@@ -169,7 +169,7 @@ function vDash(m) {
     <div class="card kpi"><span>حجوزات مؤكدة</span><b>${fmt(st.confirmed)}</b><small>${capTotal ? 'من ' + fmt(capTotal) + ' مكان' : 'من غير حد أقصى'}</small></div>
     <div class="card kpi"><span>قائمة الانتظار</span><b style="color:var(--warn)">${fmt(st.waitlist)}</b><small>بتتأكد لوحدها لما يفضى مكان</small></div>
     <div class="card kpi"><span>محتاجين باص</span><b style="color:var(--pri)">${fmt(st.bus)}</b><small>${fmt(st.self)} من غير باص · ${fmt(st.cancelled)} ملغي</small></div>
-    <div class="card kpi"><span>المبالغ المحصلة</span><b>${fmt(st.paid)}</b><small>${s.fee ? 'متبقي ' + fmt(Math.max(0, due)) + ' ج' : 'جنيه'}</small></div>
+    <div class="card kpi"><span>المبالغ المحصلة</span><b>${fmt(st.paid)}</b><small>متبقي على الشباب ${fmt(st.due)} ج</small></div>
   </div>
   <div class="regions">${S.regions.map(r => {
     const x = st.regions[r.k], cap = caps[r.k] || 0, pct = cap ? Math.min(100, x.confirmed / cap * 100) : (st.confirmed ? x.confirmed / st.confirmed * 100 : 0);
@@ -196,7 +196,7 @@ function vBookings(m) {
     <select id="fb"><option value="">باص وغير باص</option>${Object.entries(BUS).map(([k, n]) => `<option value="${k}" ${f.bus === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
     ${adm ? `<select id="fv"><option value="">كل الخدام</option>${S.users.map(u => `<option value="${esc(u.username)}" ${f.servant === u.username ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}
   </div>
-  <div class="tbl"><table class="stack"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>الكنيسة</th><th>المنطقة</th><th>المواصلات</th><th>المدفوع</th><th>الحالة</th>${adm ? '<th>سجّله</th><th></th>' : ''}</tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="tbl"><table class="stack"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>الكنيسة</th><th>المنطقة</th><th>المواصلات</th><th>${adm ? 'المدفوع / السعر' : 'السعر'}</th><th>الحالة</th>${adm ? '<th>سجّله</th><th></th>' : ''}</tr></thead><tbody id="tb"></tbody></table></div>
   <div class="pager" id="pg"></div>`;
   const draw = () => {
     const q = f.q.trim().toLowerCase();
@@ -206,11 +206,11 @@ function vBookings(m) {
     const rows = list.slice(f.page * PAGE, f.page * PAGE + PAGE);
     $('#tb').innerHTML = rows.length ? rows.map(b => `<tr data-id="${esc(b.id)}" class="is-${b.status}" style="cursor:pointer">
       <td class="code">${esc(b.id)}</td><td><b>${esc(b.name)}</b></td><td class="num"><span dir="ltr">${esc(b.phone)}</span></td><td>${esc(b.church)}</td><td>${regionTag(b.region)}</td><td>${busTag(b.bus)}</td>
-      <td class="num">${fmt(b.paid)}</td><td>${pill(b.status)}</td>
+      <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.price)}</td><td>${pill(b.status)}</td>
       ${adm ? `<td>${esc(userName(b.servant))}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button>${b.status === 'cancelled' ? '<button class="btn sm" data-a="restore">استرجاع</button>' : '<button class="btn sm" data-a="cancel">إلغاء</button>'}</div></td>` : ''}</tr>`).join('')
       : `<tr><td colspan="10" class="empty">${S.bookings.length ? 'مفيش نتايج للبحث ده' : 'لسه مفيش حجوزات'}</td></tr>`;
-    const paid = list.reduce((a, b) => a + (b.status !== 'cancelled' ? b.paid : 0), 0);
-    $('#pg').innerHTML = `<span>${fmt(list.length)} حجز · المدفوع ${fmt(paid)} ج</span>${pages > 1 ? `<div><button class="btn sm" id="pv" ${f.page ? '' : 'disabled'}>السابق</button><span style="align-self:center">صفحة ${fmt(f.page + 1)} من ${fmt(pages)}</span><button class="btn sm" id="nx" ${f.page < pages - 1 ? '' : 'disabled'}>التالي</button></div>` : ''}`;
+    const act = list.filter(b => b.status !== 'cancelled'), paid = act.reduce((a, b) => a + b.paid, 0), tot = act.reduce((a, b) => a + b.price, 0);
+    $('#pg').innerHTML = `<span>${fmt(list.length)} حجز · ${adm ? `المدفوع ${fmt(paid)} من ${fmt(tot)} ج` : `الإجمالي ${fmt(tot)} ج`}</span>${pages > 1 ? `<div><button class="btn sm" id="pv" ${f.page ? '' : 'disabled'}>السابق</button><span style="align-self:center">صفحة ${fmt(f.page + 1)} من ${fmt(pages)}</span><button class="btn sm" id="nx" ${f.page < pages - 1 ? '' : 'disabled'}>التالي</button></div>` : ''}`;
     $('#pv') && ($('#pv').onclick = () => { f.page--; draw(); });
     $('#nx') && ($('#nx').onclick = () => { f.page++; draw(); });
   };
@@ -234,7 +234,7 @@ function vBookings(m) {
 
 function viewBooking(b) {
   modal({ title: 'حجز #' + b.id, body: `<div class="meta"><span>اتسجل ${esc(b.createdAt)}</span>${b.updatedAt ? `<span>آخر تعديل ${esc(b.updatedAt)}</span>` : ''}</div>
-    <div class="grid">${[['الاسم', esc(b.name)], ['الموبايل', `<span dir="ltr">${esc(b.phone)}</span>`], ['الكنيسة', esc(b.church)], ['المنطقة', regionTag(b.region)], ['المواصلات', busTag(b.bus)], ['السن', esc(b.age || '—')], ['النوع', b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '—'], ['المدفوع', fmt(b.paid) + ' ج'], ['الحالة', pill(b.status)]].map(([k, v]) => `<div><div class="small mut">${k}</div><b>${v}</b></div>`).join('')}
+    <div class="grid">${[['الاسم', esc(b.name)], ['الموبايل', `<span dir="ltr">${esc(b.phone)}</span>`], ['الكنيسة', esc(b.church)], ['المنطقة', regionTag(b.region)], ['المواصلات', busTag(b.bus)], ['السن', esc(b.age || '—')], ['النوع', b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '—'], ['السعر', fmt(b.price) + ' ج'], ['المدفوع', fmt(b.paid) + ' ج'], ['الحالة', pill(b.status)]].map(([k, v]) => `<div><div class="small mut">${k}</div><b>${v}</b></div>`).join('')}
     ${b.cancelReason ? `<div class="full"><div class="small mut">سبب الإلغاء</div>${esc(b.cancelReason)}</div>` : ''}${b.notes ? `<div class="full"><div class="small mut">ملاحظات</div>${esc(b.notes)}</div>` : ''}</div>
     <p class="msg" style="margin-bottom:0;margin-top:18px">التعديل والإلغاء للأدمن بس.</p>` });
 }
@@ -247,10 +247,12 @@ function bookingFields(b, opt) {
   <label class="f">رقم الموبايل<input name="phone" value="${esc(b.phone)}" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" required autocomplete="off"></label>
   <label class="f">الكنيسة<input name="church" value="${esc(b.church)}" required list="churches" autocomplete="off"></label>
   <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''} ${lock && lock !== r.k ? 'disabled' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>
-  <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${b.bus === k ? 'checked' : ''}>${k === 'bus' ? '🚌 ' : ''}${n}</label>`).join('')}</div></div>
+  <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${b.bus === k ? 'checked' : ''}>${k === 'bus' ? '🚌 ' : ''}${n}${priceOf(k) ? ` <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span>` : ''}</label>`).join('')}</div></div>
   <label class="f">السن <small>(اختياري)</small><input name="age" type="number" min="10" max="70" inputmode="numeric" value="${esc(b.age)}"></label>
   <div><div class="small" style="font-weight:600;margin-bottom:6px">النوع <small class="mut" style="font-weight:400">(اختياري)</small></div><div class="chips"><label><input type="radio" name="gender" value="m" ${b.gender === 'm' ? 'checked' : ''}>ذكر</label><label><input type="radio" name="gender" value="f" ${b.gender === 'f' ? 'checked' : ''}>أنثى</label></div></div>
-  <label class="f">المبلغ المدفوع (جنيه)${S.settings.fee ? `<small>رسوم الاشتراك ${fmt(S.settings.fee)} ج</small>` : ''}<input name="paid" type="number" min="0" inputmode="numeric" value="${esc(b.paid ?? 0)}"></label>
+  ${opt.admin ? `<label class="f">السعر (جنيه)<small>بيتحسب من المواصلات — تقدر تغيّره لحالة خاصة</small><input name="price" type="number" min="0" inputmode="numeric" value="${esc(b.price ?? '')}"></label>
+  <label class="f">المبلغ المدفوع (جنيه)<small>&nbsp;</small><input name="paid" type="number" min="0" inputmode="numeric" value="${esc(b.paid ?? 0)}"></label>
+  ` : ''}
   ${opt.admin ? `<label class="f">الحالة<select name="status">${Object.entries(ST).map(([k, n]) => `<option value="${k}" ${b.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   <label class="f">الخادم المسؤول<select name="servant">${S.users.map(u => `<option value="${esc(u.username)}" ${b.servant === u.username ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
   <label class="f full" id="crWrap" ${b.status === 'cancelled' ? '' : 'hidden'}>سبب الإلغاء<input name="cancelReason" value="${esc(b.cancelReason)}"></label>` : ''}
@@ -276,6 +278,7 @@ function editBooking(b) {
     foot: `<button class="btn pri" id="eSave">حفظ التعديلات</button><button class="btn" id="eClose">رجوع</button>` });
   const f = $('#ef', m.el);
   $('[name=status]', f).onchange = e => { $('#crWrap', f).hidden = e.target.value !== 'cancelled'; };
+  $$('[name=bus]', f).forEach(r => r.onchange = () => { $('[name=price]', f).value = priceOf(r.value); });
   $('#eClose', m.el).onclick = m.close;
   f.onsubmit = e => { e.preventDefault(); $('#eSave', m.el).click(); };
   $('#eSave', m.el).onclick = e => {
@@ -327,7 +330,7 @@ function vAdd(m) {
         S.lastRegion = b.region; try { localStorage.setItem('confRegion', b.region); } catch (x) {}
         refresh().catch(() => {});
         $('#addCard').innerHTML = `<div class="success"><div class="big">✓</div><h2 style="margin:6px 0">اتسجل ${esc(b.name)}</h2>
-          <p class="mut">رقم الحجز <b style="color:var(--ink);font-size:22px">#${esc(b.id)}</b> · ${regionTag(b.region)}</p>
+          <p class="mut">رقم الحجز <b style="color:var(--ink);font-size:22px">#${esc(b.id)}</b> · ${regionTag(b.region)} · ${busTag(b.bus)}</p>${b.price ? `<p style="font-size:18px">المطلوب: <b>${fmt(b.price)} ج</b></p>` : ''}
           ${b.status === 'waitlist' ? '<p class="msg">المنطقة دي كاملة العدد، فالحجز اتسجل على <b>قائمة الانتظار</b> وهيتأكد لوحده لما يفضى مكان.</p>' : pill('confirmed')}
           <div style="display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap"><button class="btn pri" id="again">${ico('plus')}تسجيل شاب تاني</button><a class="btn" href="#bookings">${adm ? 'الحجوزات' : 'حجوزاتي'}</a></div></div>`;
         $('#again').onclick = () => route(); $('#again').focus();
@@ -411,7 +414,10 @@ function vSettings(m) {
     <div class="card"><h3>بيانات المؤتمر</h3><div class="grid">
       <label class="f full">اسم المؤتمر<input name="title" value="${esc(s.title)}"></label>
       <label class="f full">التاريخ والمكان <small>(بيظهر في صفحة الدخول)</small><input name="subtitle" value="${esc(s.subtitle)}"></label>
-      <label class="f">رسوم الاشتراك (جنيه)<input name="fee" type="number" min="0" value="${esc(s.fee)}"></label></div></div>
+      </div></div>
+    <div class="card"><h3>أسعار الاشتراك</h3><p class="small mut" style="margin:-6px 0 14px">الخادم بيختار باص أو لا، والسعر بيتحسب لوحده. تغيير السعر بيطبق على الحجوزات الجديدة بس.</p><div class="grid">
+      <label class="f">🚌 بالباص (جنيه)<input name="feeBus" type="number" min="0" inputmode="numeric" value="${esc(s.feeBus)}"></label>
+      <label class="f">من غير باص (جنيه)<input name="feeSelf" type="number" min="0" inputmode="numeric" value="${esc(s.feeSelf)}"></label></div></div>
     <div class="card"><h3>عدد الأماكن لكل منطقة</h3><p class="small mut" style="margin:-6px 0 14px">لما المنطقة تكمل، أي حجز جديد بيروح قائمة الانتظار. اكتب 0 لو مفيش حد أقصى.</p>
       <div class="grid">${S.regions.map(r => `<label class="f"><span style="display:flex;align-items:center;gap:8px"><span class="dot" style="--c:${RC[r.k]}"></span>${r.n}</span><input name="cap_${r.k}" type="number" min="0" value="${esc(s.caps[r.k] || 0)}"><small>مؤكد حالياً: ${fmt(S.stats.regions[r.k].confirmed)}</small></label>`).join('')}</div></div>
     <div id="sm"></div>
@@ -422,7 +428,7 @@ function vSettings(m) {
     const f = e.target, d = formData(f), caps = {};
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, fee: d.fee, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
@@ -461,10 +467,10 @@ function vAccount(m) {
 /* ---------------- export ---------------- */
 function exportXlsx() {
   if (!window.XLSX) { toast('ثانية واحدة… المكتبة لسه بتحمل', 'bad'); return; }
-  const row = b => ({ 'رقم الحجز': Number(b.id), 'الاسم': b.name, 'الموبايل': b.phone, 'الكنيسة': b.church, 'المنطقة': regionName(b.region), 'المواصلات': BUS[b.bus] || '', 'السن': b.age, 'النوع': b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '', 'المدفوع': b.paid, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'تاريخ التسجيل': b.createdAt, 'ملاحظات': b.notes, 'سبب الإلغاء': b.cancelReason });
+  const row = b => ({ 'رقم الحجز': Number(b.id), 'الاسم': b.name, 'الموبايل': b.phone, 'الكنيسة': b.church, 'المنطقة': regionName(b.region), 'المواصلات': BUS[b.bus] || '', 'السن': b.age, 'النوع': b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '', 'السعر': b.price, 'المدفوع': b.paid, 'المتبقي': b.status === 'cancelled' ? 0 : Math.max(0, b.price - b.paid), 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'تاريخ التسجيل': b.createdAt, 'ملاحظات': b.notes, 'سبب الإلغاء': b.cancelReason });
   const all = S.bookings.slice().sort((a, b) => Number(a.id) - Number(b.id));
   const wb = XLSX.utils.book_new();
-  const add = (name, list) => { const ws = XLSX.utils.json_to_sheet(list.map(row)); ws['!cols'] = [8, 26, 14, 22, 12, 12, 6, 8, 10, 10, 16, 16, 24, 18].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
+  const add = (name, list) => { const ws = XLSX.utils.json_to_sheet(list.map(row)); ws['!cols'] = [8, 26, 14, 22, 12, 12, 6, 8, 10, 10, 10, 10, 16, 16, 24, 18].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
   add('الكل', all);
   S.regions.forEach(r => add(r.n, all.filter(b => b.region === r.k && b.status !== 'cancelled')));
   add('الباص', all.filter(b => b.bus === 'bus' && b.status !== 'cancelled'));
