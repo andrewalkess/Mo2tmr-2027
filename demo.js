@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v7';
+  var KEY = 'confDemo_v8';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }

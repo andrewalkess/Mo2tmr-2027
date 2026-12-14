@@ -7,14 +7,15 @@ var REGIONS = [
   { k: 'qebly',  n: 'وجه قبلي' }
 ];
 // الإبراشيات مقسمة على المناطق (الخانة اسمها church في الكود لكن بتتعرض "الإبراشية")
+// دي القايمة الافتراضية — الأدمن يقدر يعدلها من الإعدادات
 var DIOCESES = {
   cairo: ['القاهرة', 'اللجنة'],
   bahary: ['الاسكندرية', 'برج العرب و العامريه', 'بحيره حوش عيسى', 'المنوفية', 'شبين القناطر', 'بنها و قويسنا', 'الزقازيق',
            'الشرقية و العاشر', 'ميت غمر', 'المنصورة', 'المحلة الكبرى', 'كفر الشيخ', 'دمياط و البرارى و بلقاس', 'بورسعيد',
-           'الاسماعيلية', 'السويس', 'جنوب سينا'],
+           'الاسماعيلية', 'السويس', 'جنوب سينا', 'البحر الاحمر'],
   qebly: ['الفيوم', 'بنى مزار', 'سمالوط', 'شرق المنيا', 'ملوي', 'ديروط', 'القوصية', 'منفلوط', 'اسيوط', 'ابنوب', 'ابوتيج',
           'طما', 'طهطا', 'سوهاج و المنشاه و المراغة', 'جرجا', 'البلينا', 'نجع حمادى', 'دشنا', 'قنا', 'نقاده', 'الاقصر',
-          'اسوان', 'البحر الاحمر']
+          'اسوان']
 };
 // مناطق قديمة اتدمجت في منطقة تانية
 var REGION_MERGE = { giza: 'cairo' };
@@ -49,6 +50,9 @@ function Core(A) {
     o.fee = Number(o.fee) || 0;
     o.serialStart = Math.max(1, Math.round(Number(o.serialStart) || 1));
     o.feeBus = Number(o.feeBus) || o.fee; o.feeSelf = Number(o.feeSelf) || o.fee;
+    if (typeof o.dioceses === 'string') { try { o.dioceses = JSON.parse(o.dioceses); } catch (e) { o.dioceses = null; } }
+    if (!o.dioceses || typeof o.dioceses !== 'object') o.dioceses = JSON.parse(JSON.stringify(DIOCESES));
+    REGIONS.forEach(function (r) { if (!Array.isArray(o.dioceses[r.k])) o.dioceses[r.k] = (DIOCESES[r.k] || []).slice(); });
     for (var g in REGION_MERGE) if (o.caps[g]) { o.caps[REGION_MERGE[g]] = (Number(o.caps[REGION_MERGE[g]]) || 0) + (Number(o.caps[g]) || 0); delete o.caps[g]; }
     REGIONS.forEach(function (r) { o.caps[r.k] = Number(o.caps[r.k]) || 0; });
     return o;
@@ -100,7 +104,7 @@ function Core(A) {
     if (b.name.length < 3) err('اكتب اسم الشاب بالكامل');
     if (!/^01[0125]\d{8}$/.test(b.phone)) err('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     if (!b.church) err('اختار الإبراشية');
-    if (DIOCESES[b.region].indexOf(b.church) < 0) err('الإبراشية «' + b.church + '» مش تبع منطقة ' + regionName(b.region));
+    if ((settings().dioceses[b.region] || []).indexOf(b.church) < 0) err('الإبراشية «' + b.church + '» مش تبع منطقة ' + regionName(b.region));
     if (!REGIONS.some(function (r) { return r.k === b.region; })) err('اختار المنطقة');
     if (!b.bus) err('اختار المواصلات: باص ولا من غير باص');
     if (!b.pay) err('اختار وسيلة الدفع: بنك ولا أورنج كاش');
@@ -148,7 +152,7 @@ function Core(A) {
     logout: function (d) { A.tokenRemove(d.token); return {}; },
 
     boot: function (d, u) {
-      var list = books(), res = { user: pub(u), settings: settings(), regions: REGIONS, dioceses: DIOCESES, stats: stats(list) };
+      var list = books(), res = { user: pub(u), settings: settings(), regions: REGIONS, stats: stats(list) };
       if (u.role === 'admin') { res.bookings = list; res.users = users().map(pub); }
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
       return res;
@@ -158,7 +162,10 @@ function Core(A) {
       var s = settings(), list = books();
       if (!s.open && u.role !== 'admin') err('الحجز مقفول حالياً، كلم الأدمن');
       var b = clean(d);
-      if (u.role !== 'admin' && u.region && u.region !== 'all' && b.region !== u.region) err('مسموحلك تحجز لمنطقة ' + regionName(u.region) + ' بس');
+      if (u.role !== 'admin') {
+        if (!u.region || u.region === 'all') err('الأدمن لسه ما حددلكش منطقة — كلمه');
+        if (b.region !== u.region) err('مسموحلك تحجز لمنطقة ' + regionName(u.region) + ' بس');
+      }
       dup(list, b.phone, null);
       b.status = hasRoom(list, b.region, null) ? 'confirmed' : 'waitlist';
       if (u.role === 'admin' && STATUS[d.status]) b.status = d.status;
@@ -227,6 +234,8 @@ function Core(A) {
       needAdmin(u);
       var role = d.role === 'admin' ? 'admin' : 'servant', region = str(d.region, 20);
       if (region && region !== 'all' && !REGIONS.some(function (r) { return r.k === region; })) err('منطقة غير معروفة');
+      if (role === 'servant' && (!region || region === 'all')) err('اختار منطقة الخادم');
+      if (role === 'admin') region = 'all';
       if (d.isNew) {
         if (!/^[a-zA-Z0-9_.]{3,30}$/.test(String(d.username || ''))) err('اسم المستخدم لازم يكون 3 حروف إنجليزي أو أرقام على الأقل، من غير مسافات');
         if (findUser(d.username)) err('اسم المستخدم ده موجود قبل كده');
@@ -264,7 +273,12 @@ function Core(A) {
     settingsSave: function (d, u) {
       needAdmin(u);
       var caps = {}; REGIONS.forEach(function (r) { caps[r.k] = Math.max(0, Math.round(Number(d.caps && d.caps[r.k]) || 0)); });
-      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), caps: caps };
+      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), caps: caps, dioceses: {} };
+      REGIONS.forEach(function (r) {
+        var seen = {}, arr = (d.dioceses && d.dioceses[r.k]) || [];
+        s.dioceses[r.k] = arr.map(function (x) { return str(x, 60); }).filter(function (x) { if (!x || seen[x]) return false; seen[x] = 1; return true; });
+        if (!s.dioceses[r.k].length) err('لازم يبقى فيه إبراشية واحدة على الأقل في ' + r.n);
+      });
       A.setSettings(s); log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
       return { settings: settings() };
     },

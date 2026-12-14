@@ -119,7 +119,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { user: d.user, settings: d.settings, regions: d.regions, dioceses: d.dioceses || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -266,7 +266,7 @@ function bookingFields(b, opt) {
   const lock = opt.lockRegion, reg = b.region || lock || S.lastRegion;
   return `<label class="f full">اسم الشاب بالكامل<input name="name" value="${esc(b.name)}" required autocomplete="off"></label>
   <label class="f full">رقم الموبايل<input name="phone" value="${esc(b.phone)}" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" required autocomplete="off"></label>
-  <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''} ${lock && lock !== r.k ? 'disabled' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>
+  ${lock ? `<div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips"><label style="--c:${RC[lock]}"><input type="radio" name="region" value="${lock}" checked><span class="dot"></span>${esc(regionName(lock))}</label></div></div>` : `<div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>`}
   <label class="f full">الإبراشية<select name="church" required data-cur="${esc(b.church)}"></select></label>
   <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${b.bus === k ? 'checked' : ''}>${k === 'bus' ? '🚌 ' : ''}${n}${priceOf(k) ? ` <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span>` : ''}</label>`).join('')}</div></div>
   <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}" ${b.pay === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
@@ -367,6 +367,7 @@ function vAdd(m) {
   const adm = isAdmin(), s = S.settings;
   const lock = !adm && S.user.region && S.user.region !== 'all' ? S.user.region : '';
   const closed = !s.open && !adm;
+  if (!adm && !lock) { m.innerHTML = head('حجز جديد') + '<div class="msg bad">الأدمن لسه ما حددلكش منطقة. كلمه عشان يحددها من صفحة المستخدمين.</div>'; return; }
   m.innerHTML = head('حجز جديد', lock ? 'بتسجل لمنطقة ' + regionName(lock) : 'سجّل بيانات الشاب وراجعها قبل الحفظ') +
   (closed ? '<div class="msg bad">الحجز مقفول حالياً. كلم الأدمن.</div>' :
   `${!s.open ? '<div class="msg" style="margin-bottom:16px">الحجز مقفول للخدام — انت كأدمن تقدر تسجل عادي.</div>' : ''}
@@ -402,7 +403,7 @@ function vUsers(m) {
   const cnt = {}, money = {}; S.bookings.forEach(b => { if (b.status !== 'cancelled') cnt[b.servant] = (cnt[b.servant] || 0) + 1; money[b.servant] = (money[b.servant] || 0) + (b.status !== 'cancelled' ? b.paid : 0); if (b.status !== 'cancelled' && b.pay) { money[b.servant + '|' + b.pay] = (money[b.servant + '|' + b.pay] || 0) + b.paid; } });
   m.innerHTML = head('المستخدمين', 'الخدام والأدمن اللي بيدخلوا النظام', `<button class="btn pri" id="nu">${ico('plus')}إضافة خادم</button>`) +
   `<div class="tbl"><table class="stack"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>المنطقة</th><th>الحجوزات</th><th>الفلوس اللي حصّلها</th><th>الحالة</th><th></th></tr></thead><tbody>
-  ${S.users.map(u => `<tr data-u="${esc(u.username)}"><td><b>${esc(u.name)}</b></td><td><span dir="ltr">${esc(u.username)}</span></td><td>${ROLE[u.role]}</td><td>${u.region ? regionTag(u.region) : 'كل المناطق'}</td><td class="num">${fmt(cnt[u.username] || 0)}</td><td class="num">${fmt(money[u.username] || 0)} ج<div class="small mut">بنك ${fmt(money[u.username + '|bank'] || 0)} · أورنج ${fmt(money[u.username + '|orange'] || 0)}</div></td>
+  ${S.users.map(u => `<tr data-u="${esc(u.username)}"><td><b>${esc(u.name)}</b></td><td><span dir="ltr">${esc(u.username)}</span></td><td>${ROLE[u.role]}</td><td>${u.role === 'admin' ? 'كل المناطق' : u.region && u.region !== 'all' ? regionTag(u.region) : '<span style="color:var(--bad)">مش متحددة</span>'}</td><td class="num">${fmt(cnt[u.username] || 0)}</td><td class="num">${fmt(money[u.username] || 0)} ج<div class="small mut">بنك ${fmt(money[u.username + '|bank'] || 0)} · أورنج ${fmt(money[u.username + '|orange'] || 0)}</div></td>
   <td>${u.active ? '<span class="pill confirmed">نشط</span>' : '<span class="pill off">موقوف</span>'}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button><button class="btn sm" data-a="pw">كلمة السر</button></div></td></tr>`).join('')}
   </tbody></table></div>`;
   $('#nu').onclick = () => userDlg(null);
@@ -422,14 +423,17 @@ function userDlg(u) {
       <label class="f">اسم المستخدم <small>إنجليزي من غير مسافات</small><input name="username" dir="ltr" value="${esc(u.username)}" ${isNew ? '' : 'disabled'} autocomplete="off"></label>
       ${isNew ? `<label class="f">كلمة السر<span style="display:flex;gap:8px"><input name="password" dir="ltr" value="${randPw()}"><button type="button" class="btn sm" id="gp" style="min-height:46px">جديدة</button></span></label>` : ''}
       <label class="f">الصلاحية<select name="role" ${self ? 'disabled' : ''}><option value="servant" ${u.role === 'servant' ? 'selected' : ''}>خادم — يسجّل بس</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>أدمن — يتحكم في كل حاجة</option></select></label>
-      <label class="f">المنطقة المسموحة<select name="region"><option value="">كل المناطق</option>${S.regions.map(r => `<option value="${r.k}" ${u.region === r.k ? 'selected' : ''}>${r.n} بس</option>`).join('')}</select></label>
+      <label class="f" id="regWrap">منطقة الخادم<small>الخادم بيسجّل في المنطقة دي بس، ومش بيختارها</small><select name="region"><option value="">اختار المنطقة…</option>${S.regions.map(r => `<option value="${r.k}" ${u.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select></label>
       ${isNew || self ? '' : `<label class="switch full"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}><span class="knob"></span>الحساب نشط (لو قفلته مش هيقدر يدخل)</label>`}
       <div class="full" id="um"></div></form>`,
     foot: `<button class="btn pri" id="uSave">${isNew ? 'إضافة' : 'حفظ'}</button><button class="btn" id="uX">رجوع</button>` });
   $('#uX', m.el).onclick = m.close;
+  const roleSel = $('[name=role]', m.el), syncRole = () => { $('#regWrap', m.el).hidden = roleSel.value === 'admin'; };
+  roleSel.onchange = syncRole; syncRole();
   $('#gp', m.el) && ($('#gp', m.el).onclick = () => { $('[name=password]', m.el).value = randPw(); });
   $('#uSave', m.el).onclick = e => {
     const f = $('#uf', m.el), d = formData(f);
+    if ((self ? 'admin' : d.role) === 'servant' && !d.region) { $('#um', m.el).innerHTML = '<div class="msg bad">اختار منطقة الخادم</div>'; return; }
     const body = { isNew, username: isNew ? d.username : u.username, name: d.name, role: self ? 'admin' : d.role, region: d.region, password: d.password, active: isNew || self ? true : !!$('[name=active]', f).checked };
     busy(e.currentTarget, async () => {
       try {
@@ -478,6 +482,8 @@ function vSettings(m) {
       <label class="f">من غير باص (جنيه)<input name="feeSelf" type="number" min="0" inputmode="numeric" value="${esc(s.feeSelf)}"></label></div></div>
     <div class="card"><h3>عدد الأماكن لكل منطقة</h3><p class="small mut" style="margin:-6px 0 14px">لما المنطقة تكمل، أي حجز جديد بيروح قائمة الانتظار. اكتب 0 لو مفيش حد أقصى.</p>
       <div class="grid">${S.regions.map(r => `<label class="f"><span style="display:flex;align-items:center;gap:8px"><span class="dot" style="--c:${RC[r.k]}"></span>${r.n}</span><input name="cap_${r.k}" type="number" min="0" value="${esc(s.caps[r.k] || 0)}"><small>مؤكد حالياً: ${fmt(S.stats.regions[r.k].confirmed)}</small></label>`).join('')}</div></div>
+    <div class="card"><h3>الإبراشيات</h3><p class="small mut" style="margin:-6px 0 14px">كل سطر إبراشية. ضيف أو عدّل أو امسح، والقايمة بتتغير عند الخدام على طول بعد الحفظ.</p>
+      <div class="grid">${S.regions.map(r => `<label class="f"><span style="display:flex;align-items:center;gap:8px"><span class="dot" style="--c:${RC[r.k]}"></span>${r.n} <small>(${(S.dioceses[r.k] || []).length})</small></span><textarea name="dio_${r.k}" rows="10" style="min-height:220px">${esc((S.dioceses[r.k] || []).join('\n'))}</textarea></label>`).join('')}</div></div>
     <div id="sm"></div>
     <div><button class="btn pri" id="sSave" type="submit">حفظ الإعدادات</button></div>
   </form>`;
@@ -485,8 +491,9 @@ function vSettings(m) {
     e.preventDefault();
     const f = e.target, d = formData(f), caps = {};
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
+    const dioceses = {}; S.regions.forEach(r => { dioceses[r.k] = String(d['dio_' + r.k] || '').split('\n').map(x => x.trim()).filter(Boolean); });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };

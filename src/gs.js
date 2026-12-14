@@ -88,7 +88,7 @@ var GS = {
   setSettings: function (s) {
     var sh = sheet_('settings'), n = sh.getLastRow();
     if (n > 1) sh.getRange(2, 1, n - 1, 2).clearContent();
-    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['feeBus', s.feeBus], ['feeSelf', s.feeSelf], ['serialStart', s.serialStart], ['caps', JSON.stringify(s.caps)]];
+    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['feeBus', s.feeBus], ['feeSelf', s.feeSelf], ['serialStart', s.serialStart], ['caps', JSON.stringify(s.caps)], ['dioceses', JSON.stringify(s.dioceses)]];
     sh.getRange(2, 1, rows.length, 2).setValues(rows);
   },
   tokenGet: function (t) { return CacheService.getScriptCache().get('t_' + t); },
