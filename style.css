@@ -202,3 +202,9 @@ a.srv .row{display:flex;justify-content:space-between;font-size:14px;color:var(-
 .ci .ser{font-size:22px;font-weight:800;text-align:center;color:var(--mut)}
 .ci.done{opacity:.62}.ci.done .ser{color:var(--ok)}
 .cibtn{min-width:104px;min-height:52px;font-size:17px}
+.buses{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:12px}
+.busc{display:grid;gap:3px;text-align:start;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);min-height:44px}
+.busc .bn{font-weight:800;font-size:14px}.busc b{font-size:24px;line-height:1.1}.busc b small{font-size:13px;color:var(--mut);font-weight:600}
+.busc .bar{height:6px;margin:2px 0}.busc .bar i{background:var(--pri)}
+.busc.on{border-color:var(--pri);background:color-mix(in srgb,var(--pri) 8%,var(--card))}
+.busc.full .bar i{background:var(--bad)}.busc.full .small{color:var(--bad);font-weight:700}

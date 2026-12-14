@@ -24,12 +24,12 @@ var ROLES = { admin: 'أدمن', servant: 'خادم' };
 var BUS = { bus: 'باص', self: 'من غير باص' };
 var PAY = { bank: 'بنك', orange: 'أورنج كاش' };
 // ترتيب أعمدة تاب Confirmed في الشيت
-var BOOK_COLS = ['id','createdAt','name','phone','region','church','bus','pay','price','paid','status','servant','refund','cancelReason','updatedAt','updatedBy','checkinAt','checkinBy'];
+var BOOK_COLS = ['id','createdAt','name','phone','region','church','bus','pay','price','paid','status','servant','refund','cancelReason','updatedAt','updatedBy'];
 // الترتيب القديم (قبل شيل السن والنوع والملاحظات) — بيتستخدم مرة واحدة لنقل البيانات
 var OLD_BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund','pay'];
 var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt','checkin'];
 var LOG_COLS  = ['at','user','action','target','details'];
-var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, caps: { cairo: 0, bahary: 0, qebly: 0 } };
+var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, caps: { cairo: 0, bahary: 0, qebly: 0 } };
 var WRITE_ACTIONS = { checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
 
 function coreNormPhone(p) {
@@ -55,6 +55,8 @@ function Core(A) {
     o.open = (o.open === true || o.open === 'true' || o.open === 'TRUE');
     o.fee = Number(o.fee) || 0;
     o.serialStart = Math.max(1, Math.round(Number(o.serialStart) || 1));
+    o.busCount = Math.min(30, Math.max(1, Math.round(Number(o.busCount) || 8)));
+    o.busCap = Math.min(150, Math.max(1, Math.round(Number(o.busCap) || 50)));
     o.feeBus = Number(o.feeBus) || o.fee; o.feeSelf = Number(o.feeSelf) || o.fee;
     if (typeof o.dioceses === 'string') { try { o.dioceses = JSON.parse(o.dioceses); } catch (e) { o.dioceses = null; } }
     if (!o.dioceses || typeof o.dioceses !== 'object') o.dioceses = JSON.parse(JSON.stringify(DIOCESES));
@@ -128,7 +130,7 @@ function Core(A) {
       if (b.status === 'cancelled') { s.cancelledPaid += b.paid; s.refund += b.refund; if (b.refund) s.refundCount++; }
       // المحصّل = كل الفلوس اللي اتدفعت حتى في الحجوزات الملغية (المرتجعات بترجع بعدين ومش بتتخصم)
       if (b.pay === 'bank') s.payBank += b.paid; if (b.pay === 'orange') s.payOrange += b.paid; s.paid += b.paid; if (r) r.paid += b.paid;
-      if (b.status !== 'cancelled') { var dd = Math.max(0, b.price - b.paid); s.total++; s.due += dd; if (r) r.due += dd; if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; if (b.checkinAt) s[b.bus + 'In']++; } }
+      if (b.status !== 'cancelled') { var dd = Math.max(0, b.price - b.paid); s.total++; s.due += dd; if (r) r.due += dd; if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } }
     });
     return s;
   }
@@ -139,6 +141,15 @@ function Core(A) {
     w.status = 'confirmed'; w.updatedAt = A.now(); w.updatedBy = by;
     A.update('bookings', 'id', w.id, w); log(by, 'تأكيد تلقائي من الانتظار', w.id, w.name);
     return w;
+  }
+  // يقرا تابات الحضور ويرجّع: مين في أنهي باص، ومين دخل البيت
+  function attMap() {
+    var raw = A.attendance ? A.attendance() : { buses: {}, house: [] }, byId = {}, known = {}, unknown = [];
+    books().forEach(function (b) { known[b.id] = 1; });
+    var add = function (e, where, no) { var id = String(e.id).trim(); if (!id) return; if (!known[id]) unknown.push({ id: id, where: where, busNo: no }); if (!byId[id]) byId[id] = { where: where, busNo: no, at: e.at, by: e.by }; };
+    for (var no in raw.buses) (raw.buses[no] || []).forEach(function (e) { add(e, 'bus', Number(no)); });
+    (raw.house || []).forEach(function (e) { add(e, 'house', ''); });
+    return { buses: raw.buses || {}, house: raw.house || [], byId: byId, unknown: unknown };
   }
   function newUser(d) {
     var salt = A.uuid();
@@ -165,6 +176,7 @@ function Core(A) {
 
     boot: function (d, u) {
       var list = books(), res = { user: pub(u), settings: settings(), regions: REGIONS, stats: stats(list) };
+      if (A.attendance) { var at = A.attendance(), n = 0; for (var k in at.buses) n += (at.buses[k] || []).length; res.stats.busIn = n; res.stats.selfIn = (at.house || []).length; }
       if (u.role === 'admin') { res.bookings = list; res.users = users().map(pub); }
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
       return res;
@@ -285,41 +297,51 @@ function Core(A) {
     settingsSave: function (d, u) {
       needAdmin(u);
       var caps = {}; REGIONS.forEach(function (r) { caps[r.k] = Math.max(0, Math.round(Number(d.caps && d.caps[r.k]) || 0)); });
-      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), caps: caps, dioceses: {} };
+      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), busCount: Math.min(30, Math.max(1, Math.round(Number(d.busCount) || 8))), busCap: Math.min(150, Math.max(1, Math.round(Number(d.busCap) || 50))), caps: caps, dioceses: {} };
       REGIONS.forEach(function (r) {
         var seen = {}, arr = (d.dioceses && d.dioceses[r.k]) || [];
         s.dioceses[r.k] = arr.map(function (x) { return str(x, 60); }).filter(function (x) { if (!x || seen[x]) return false; seen[x] = 1; return true; });
         if (!s.dioceses[r.k].length) err('لازم يبقى فيه إبراشية واحدة على الأقل في ' + r.n);
       });
-      A.setSettings(s); _settings = null; log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
+      A.setSettings(s); _settings = null; if (A.settingsChanged) A.settingsChanged(settings()); log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
       return { settings: settings() };
     },
 
-    // ---------- الحضور يوم المؤتمر: ركوب الباص (للي حاجز باص) / دخول البيت (للي من غير باص) ----------
+    // ---------- الحضور يوم المؤتمر ----------
+    // الحالة متخزنة في تابات Bus و House في الشيت (مش في Confirmed)، عشان الخدام يقدروا يشتغلوا من الشيت لو التطبيق وقف
     checkinData: function (d, u) {
       if (!canCheckin(u)) err('مش معاك صلاحية تسجيل الحضور — كلم الأدمن');
-      var names = {}; users().forEach(function (x) { names[x.username] = x.name; });
-      return { list: books().filter(function (b) { return b.status !== 'cancelled'; }).map(function (b) {
-        return { id: b.id, name: b.name, phone: b.phone, church: b.church, region: b.region, bus: b.bus, status: b.status,
-                 checkinAt: b.checkinAt || '', checkinBy: names[b.checkinBy] || b.checkinBy || '' };
-      }) };
+      var s = settings(), att = attMap(), names = {};
+      users().forEach(function (x) { names[x.username] = x.name; });
+      var buses = []; for (var i = 1; i <= s.busCount; i++) buses.push({ no: i, cap: s.busCap, count: (att.buses[i] || []).length });
+      return { buses: buses, houseCount: att.house.length, unknown: att.unknown,
+        list: books().filter(function (b) { return b.status !== 'cancelled'; }).map(function (b) {
+          var a = att.byId[b.id];
+          return { id: b.id, name: b.name, phone: b.phone, church: b.church, region: b.region, bus: b.bus,
+                   where: a ? a.where : '', busNo: a ? a.busNo : '', checkinAt: a ? (a.at || 'من الشيت') : '', checkinBy: a ? (names[a.by] || a.by || '') : '' };
+        }) };
     },
     checkin: function (d, u) {
       if (!canCheckin(u)) err('مش معاك صلاحية تسجيل الحضور — كلم الأدمن');
-      var b = findBook(books(), d.id);
+      var b = findBook(books(), d.id), s = settings();
       if (b.status === 'cancelled') err('الحجز ده ملغي');
-      var nm = function (x) { var y = findUser(x); return y ? y.name : x; };
-      if (b.checkinAt) return { already: true, id: b.id, name: b.name, checkinAt: b.checkinAt, checkinBy: nm(b.checkinBy) };
-      b.checkinAt = A.now(); b.checkinBy = u.username;
-      A.update('bookings', 'id', b.id, b);
-      log(u.username, b.bus === 'bus' ? 'ركب الباص' : 'دخل البيت', b.id, b.name);
-      return { already: false, id: b.id, name: b.name, checkinAt: b.checkinAt, checkinBy: u.name };
+      var att = attMap(), a = att.byId[b.id], nm = function (x) { var y = findUser(x); return y ? y.name : x; };
+      if (a) return { already: true, id: b.id, name: b.name, where: a.where, busNo: a.busNo, checkinAt: a.at || 'من الشيت', checkinBy: nm(a.by || '') };
+      var rec = { id: b.id, at: A.now(), by: u.username };
+      if (d.mode === 'bus') {
+        var no = Math.round(Number(d.busNo));
+        if (!(no >= 1 && no <= s.busCount)) err('اختار رقم الباص');
+        if ((att.buses[no] || []).length >= s.busCap) err('باص ' + no + ' مليان (' + s.busCap + ')');
+        A.attMark('bus', no, rec); log(u.username, 'ركب باص ' + no, b.id, b.name);
+        return { already: false, id: b.id, name: b.name, where: 'bus', busNo: no, checkinAt: rec.at, checkinBy: u.name };
+      }
+      A.attMark('house', 0, rec); log(u.username, 'دخل البيت', b.id, b.name);
+      return { already: false, id: b.id, name: b.name, where: 'house', busNo: '', checkinAt: rec.at, checkinBy: u.name };
     },
     uncheck: function (d, u) {
       needAdmin(u);
-      var b = findBook(books(), d.id); if (!b.checkinAt) return {};
-      b.checkinAt = ''; b.checkinBy = '';
-      A.update('bookings', 'id', b.id, b); log(u.username, 'إلغاء تسجيل حضور', b.id, b.name);
+      var b = findBook(books(), d.id);
+      A.attUnmark(b.id); log(u.username, 'إلغاء تسجيل حضور', b.id, b.name);
       return {};
     },
 
@@ -339,6 +361,7 @@ function Core(A) {
         return { ok: false, error: e && e.msg ? e.msg : 'حصل خطأ: ' + (e && e.message || e) };
       }
     },
+    settingsForTabs: function () { return settings(); },
     ensureAdmin: function (username, password, name) {
       if (users().some(function (x) { return x.role === 'admin'; })) return false;
       A.insert('users', newUser({ username: username, name: name || 'الأدمن', role: 'admin', region: 'all', password: password }));

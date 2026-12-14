@@ -11,8 +11,8 @@ var TIMEZONE = 'Africa/Cairo';
 // التابات اللي في الشيت (+ تاب لكل خادم بيتعمل لوحده)
 var SHEETS = {
   bookings: { name: 'Confirmed', old: 'الحجوزات', cols: BOOK_COLS,
-    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','المنطقة','الإبراشية','المواصلات','وسيلة الدفع','السعر','المدفوع','الحالة','سجّله','المرتجع','سبب الإلغاء','آخر تعديل','عدّله','الحضور (ركب/دخل)','سجّل الحضور'],
-    text: ['A:A', 'B:B', 'D:D', 'O:O', 'Q:Q'] },
+    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','المنطقة','الإبراشية','المواصلات','وسيلة الدفع','السعر','المدفوع','الحالة','سجّله','المرتجع','سبب الإلغاء','آخر تعديل','عدّله'],
+    text: ['A:A', 'B:B', 'D:D', 'O:O'] },
   users: { name: 'Users', old: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة','تسجيل الحضور'],
     text: ['E:F', 'H:H'] },
@@ -88,7 +88,7 @@ function servantTab_(u) {
   } else if (found.getName() !== name) {
     try { found.setName(name); } catch (e) {}
   }
-  found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:R,"select * where ' + key + '",1)');
+  found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:P,"select * where ' + key + '",1)');
   found.getRange(1, 1, 1, BOOK_COLS.length).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
 }
 
@@ -130,6 +130,104 @@ function moneyTab_() {
   sh.getRange(1, D).setValue('تفاصيل فلوس كل شاب').setFontWeight('bold').setFontSize(14);
   sh.getRange(2, D).setFormula('=QUERY(Confirmed!A:P,"select A, C, L, F, H, J, M, K where A is not null label A \'السيريال\', C \'الاسم\', L \'الخادم\', F \'الإبراشية\', H \'وسيلة الدفع\', J \'المدفوع\', M \'المرتجع\', K \'الحالة\'",1)');
   sh.getRange(2, D, 1, 8).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
+}
+
+/* ============================================================
+   تابات الحضور: Bus (جدول لكل باص) و House (دخول البيت)
+   تكتب السيريال في عمود «السيريال» → الاسم والإبراشية والتليفون بيظهروا لوحدهم.
+   التطبيق بيكتب ويقرا من نفس التابات، فتقدر تشتغل من الشيت لو التطبيق وقف.
+   ============================================================ */
+var BUS_TAB = 'Bus', HOUSE_TAB = 'House', HOUSE_ROWS = 600, LAYOUT_KEY = 'attLayout';
+var ATT_HEAD = ['#', 'السيريال', 'الاسم', 'الإبراشية', 'الموبايل', 'المنطقة', 'تنبيه', 'الوقت', 'سجّله'];
+
+function attLayout_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(LAYOUT_KEY) || 'null'); } catch (e) { return null; } }
+function busStart_(L, k) { return 1 + (k - 1) * (L.cap + 3); }     // صف عنوان الباص k
+function busData_(L, k) { return busStart_(L, k) + 2; }            // أول صف بيانات
+
+function lk_(key, col, nf) {
+  return 'IFERROR(VLOOKUP(' + key + '&"",Confirmed!$A:$K,' + col + ',0),IFERROR(VLOOKUP(VALUE(' + key + '),Confirmed!$A:$K,' + col + ',0),' + nf + '))';
+}
+function attFormulas_(r, kind) {
+  var k = '$B' + r, canc = toCell_('status', 'cancelled'), self = toCell_('bus', 'self'), bus = toCell_('bus', 'bus');
+  var warn = kind === 'bus'
+    ? 'IF(COUNTIF($B:$B,' + k + ')>1,"⚠️ متكرر",IF(COUNTIF(' + HOUSE_TAB + '!$B:$B,' + k + ')>0,"⚠️ متسجل في البيت",IF(' + lk_(k, 11, '""') + '="' + canc + '","⚠️ ملغي",IF(' + lk_(k, 7, '""') + '="' + self + '","⚠️ حاجز من غير باص","✓"))))'
+    : 'IF(COUNTIF($B:$B,' + k + ')>1,"⚠️ متكرر",IF(COUNTIF(' + BUS_TAB + '!$B:$B,' + k + ')>0,"⚠️ راكب باص",IF(' + lk_(k, 11, '""') + '="' + canc + '","⚠️ ملغي",IF(' + lk_(k, 7, '""') + '="' + bus + '","⚠️ حاجز باص","✓"))))';
+  var w = function (f) { return '=IF(' + k + '="","",' + f + ')'; };
+  return [w(lk_(k, 3, '"❌ سيريال مش موجود"')), w(lk_(k, 6, '""')), w(lk_(k, 4, '""')), w(lk_(k, 5, '""')), w(warn)];
+}
+function readAtt_(L) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), out = { buses: {}, house: [] }, bt = ss.getSheetByName(BUS_TAB), ht = ss.getSheetByName(HOUSE_TAB);
+  var pick = function (rows) { return rows.filter(function (r) { return String(r[0]).trim() !== ''; }).map(function (r) { return { id: String(r[0]).trim(), at: fromCell_('at', r[6]), by: String(r[7] || '') }; }); };
+  if (L && bt) for (var k = 1; k <= L.count; k++) out.buses[k] = pick(bt.getRange(busData_(L, k), 2, L.cap, 8).getValues());
+  if (L && ht) out.house = pick(ht.getRange(2, 2, L.houseRows, 8).getValues());
+  return out;
+}
+
+/* بيبني التابين (أو يعيد بناءهم لو عدد الباصات/السعة اتغير) من غير ما يضيّع اللي متسجل */
+function attTabs_(s) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), old = attLayout_();
+  var L = { count: s.busCount || 8, cap: s.busCap || 50, houseRows: HOUSE_ROWS };
+  var same = old && old.count === L.count && old.cap === L.cap && ss.getSheetByName(BUS_TAB) && ss.getSheetByName(HOUSE_TAB);
+  if (same) return;
+  var prev = old ? readAtt_(old) : { buses: {}, house: [] };
+  // ---- Bus ----
+  var bt = ss.getSheetByName(BUS_TAB) || ss.insertSheet(BUS_TAB);
+  bt.clear(); bt.setRightToLeft(true);
+  bt.getRange('B:B').setNumberFormat('@'); bt.getRange('H:H').setNumberFormat('@');
+  [40, 80, 200, 170, 120, 110, 160, 110, 100].forEach(function (w, i) { try { bt.setColumnWidth(i + 1, w); } catch (e) {} });
+  for (var k = 1; k <= L.count; k++) {
+    var t = busStart_(L, k), d = busData_(L, k);
+    bt.getRange(t, 1, 1, 3).setValues([['🚌 باص ' + k, '', '']]).setFontWeight('bold').setFontSize(13);
+    bt.getRange(t + 1, 1, 1, ATT_HEAD.length).setValues([ATT_HEAD]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
+    var nums = [], fs = [];
+    for (var i = 0; i < L.cap; i++) { nums.push([i + 1]); fs.push(attFormulas_(d + i, 'bus')); }
+    bt.getRange(d, 1, L.cap, 1).setValues(nums);
+    bt.getRange(d, 3, L.cap, 5).setFormulas(fs);
+  }
+  // ملخص على الجنب
+  bt.getRange(1, 11, 1, 4).setValues([['الباص', 'راكب', 'السعة', 'فاضل']]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
+  for (var k2 = 1; k2 <= L.count; k2++) {
+    var d2 = busData_(L, k2);
+    bt.getRange(k2 + 1, 11, 1, 1).setValues([['باص ' + k2]]);
+    bt.getRange(k2 + 1, 12, 1, 3).setFormulas([['=COUNTA(B' + d2 + ':B' + (d2 + L.cap - 1) + ')', '=' + L.cap, '=M' + (k2 + 1) + '-L' + (k2 + 1)]]);
+  }
+  var tr = L.count + 2;
+  bt.getRange(tr, 11, 1, 1).setValues([['الإجمالي']]);
+  bt.getRange(tr, 12, 1, 3).setFormulas([['=SUM(L2:L' + (tr - 1) + ')', '=SUM(M2:M' + (tr - 1) + ')', '=SUM(N2:N' + (tr - 1) + ')']]);
+  bt.getRange(tr, 11, 1, 4).setFontWeight('bold');
+  bt.setFrozenRows(0);
+  // ---- House ----
+  var ht = ss.getSheetByName(HOUSE_TAB) || ss.insertSheet(HOUSE_TAB);
+  ht.clear(); ht.setRightToLeft(true); ht.setFrozenRows(1);
+  ht.getRange('B:B').setNumberFormat('@'); ht.getRange('H:H').setNumberFormat('@');
+  [40, 80, 200, 170, 120, 110, 160, 110, 100].forEach(function (w, i) { try { ht.setColumnWidth(i + 1, w); } catch (e) {} });
+  ht.getRange(1, 1, 1, ATT_HEAD.length).setValues([ATT_HEAD]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
+  var hn = [], hf = [];
+  for (var j = 0; j < L.houseRows; j++) { hn.push([j + 1]); hf.push(attFormulas_(j + 2, 'house')); }
+  ht.getRange(2, 1, L.houseRows, 1).setValues(hn);
+  ht.getRange(2, 3, L.houseRows, 5).setFormulas(hf);
+  ht.getRange(1, 11, 2, 2).setValues([['دخلوا البيت', ''], ['', '']]);
+  ht.getRange(1, 12, 1, 1).setFormulas([['=COUNTA(B2:B' + (L.houseRows + 1) + ')']]);
+  ht.getRange(1, 11, 1, 2).setFontWeight('bold');
+  PropertiesService.getScriptProperties().setProperty(LAYOUT_KEY, JSON.stringify(L));
+  // نرجّع اللي كان متسجل
+  var overflow = [];
+  for (var b in prev.buses) (prev.buses[b] || []).forEach(function (e) { if (!attPut_(L, 'bus', Number(b), e)) overflow.push(e); });
+  overflow.forEach(function (e) { for (var x = 1; x <= L.count; x++) if (attPut_(L, 'bus', x, e)) return; });
+  prev.house.forEach(function (e) { attPut_(L, 'house', 0, e); });
+}
+
+function attPut_(L, kind, no, e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(kind === 'bus' ? BUS_TAB : HOUSE_TAB);
+  if (kind === 'bus' && (no < 1 || no > L.count)) return false;
+  var start = kind === 'bus' ? busData_(L, no) : 2, n = kind === 'bus' ? L.cap : L.houseRows;
+  var col = sh.getRange(start, 2, n, 1).getValues();
+  for (var i = 0; i < n; i++) if (String(col[i][0]).trim() === '') {
+    sh.getRange(start + i, 2).setValue(String(e.id));
+    sh.getRange(start + i, 8, 1, 2).setValues([[e.at || '', e.by || '']]);
+    return true;
+  }
+  return false;
 }
 
 var PROPS_KEY = 'settings';
@@ -176,6 +274,18 @@ var GS = {
     return o;
   },
   setSettings: function (s) { PropertiesService.getScriptProperties().setProperty(PROPS_KEY, JSON.stringify(s)); },
+  attendance: function () { return readAtt_(attLayout_()); },
+  attMark: function (kind, no, rec) {
+    var L = attLayout_(); if (!L) { attTabs_(Core(GS).settingsForTabs()); L = attLayout_(); }
+    if (!attPut_(L, kind, no, rec)) throw { msg: kind === 'bus' ? 'باص ' + no + ' مليان' : 'جدول البيت مليان — كلم الأدمن' };
+  },
+  attUnmark: function (id) {
+    var L = attLayout_(), ss = SpreadsheetApp.getActiveSpreadsheet(); if (!L) return;
+    var clear = function (sh, start, n) { if (!sh) return; var col = sh.getRange(start, 2, n, 1).getValues(); for (var i = 0; i < n; i++) if (String(col[i][0]).trim() === String(id)) { sh.getRange(start + i, 2).setValue(''); sh.getRange(start + i, 8, 1, 2).setValues([['', '']]); } };
+    for (var k = 1; k <= L.count; k++) clear(ss.getSheetByName(BUS_TAB), busData_(L, k), L.cap);
+    clear(ss.getSheetByName(HOUSE_TAB), 2, L.houseRows);
+  },
+  settingsChanged: function (s) { attTabs_(s); },
   userChanged: function (u) { try { servantTab_(u); } catch (e) {} try { moneyTab_(); } catch (e) {} },
   tokenGet: function (t) { return CacheService.getScriptCache().get('t_' + t); },
   tokenPut: function (t, u) { CacheService.getScriptCache().put('t_' + t, u, 21600); },
@@ -206,6 +316,7 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(SHEETS).forEach(function (t) { var sh = sheet_(t); styleHead_(sh, SHEETS[t]); if (t === 'users') { try { sh.hideColumns(5, 2); } catch (e) {} } });
+  try { var cf = ss.getSheetByName('Confirmed'); if (String(cf.getRange(1, 17).getValue()).indexOf('الحضور') === 0) cf.getRange(1, 17, 1, 2).clearContent(); } catch (e) {}
   var s = GS.getSettings();
   if (!s || !s.title) GS.setSettings(DEFAULT_SETTINGS);
   var created = Core(GS).ensureAdmin(ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME);
@@ -215,6 +326,7 @@ function setup() {
   });
   GS.all('users').forEach(function (u) { servantTab_(u); });
   moneyTab_();
+  attTabs_(Core(GS).settingsForTabs());
   ['Sheet1', 'ورقة1', 'الورقة1'].forEach(function (n) {
     var def = ss.getSheetByName(n);
     if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);

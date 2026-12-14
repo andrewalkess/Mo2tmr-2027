@@ -229,7 +229,7 @@ function vBookings(m) {
     const rows = list.slice(f.page * PAGE, f.page * PAGE + PAGE);
     $('#tb').innerHTML = rows.length ? rows.map(b => `<tr data-id="${esc(b.id)}" class="is-${b.status}" style="cursor:pointer">
       <td class="code">${esc(b.id)}</td><td><b>${esc(b.name)}</b></td><td class="num"><span dir="ltr">${esc(b.phone)}</span></td><td>${esc(b.church)}</td><td>${regionTag(b.region)}</td>
-      <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.paid)}<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${busTag(b.bus)}${payTag(b.pay)}</div></td><td>${pill(b.status)}${b.refund ? `<div class="small" style="color:var(--bad);margin-top:2px">مرتجع ${fmt(b.refund)} ج</div>` : ''}${b.checkinAt ? `<div class="small" style="color:var(--ok);margin-top:2px">✓ ${b.bus === 'bus' ? 'ركب' : 'دخل'}</div>` : ''}</td>
+      <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.paid)}<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${busTag(b.bus)}${payTag(b.pay)}</div></td><td>${pill(b.status)}${b.refund ? `<div class="small" style="color:var(--bad);margin-top:2px">مرتجع ${fmt(b.refund)} ج</div>` : ''}</td>
       ${adm ? `<td>${esc(userName(b.servant))}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button>${b.status === 'cancelled' ? '<button class="btn sm" data-a="restore">استرجاع</button>' : '<button class="btn sm" data-a="cancel">إلغاء</button>'}</div></td>` : ''}</tr>`).join('')
       : `<tr><td colspan="9" class="empty">${S.bookings.length ? 'مفيش نتايج للبحث ده' : 'لسه مفيش حجوزات'}</td></tr>`;
     const act = list.filter(b => b.status !== 'cancelled'), paid = list.reduce((a, b) => a + b.paid, 0), tot = act.reduce((a, b) => a + b.price, 0);
@@ -497,7 +497,7 @@ function credDlg(name, user, pw) {
 }
 
 /* ---------------- الحضور: ركوب الباص / دخول البيت ---------------- */
-const CI = { tab: 'bus', q: '', region: '', list: [], timer: null, busy: {} };
+const CI = { tab: 'bus', q: '', region: '', list: [], buses: [], houseCount: 0, unknown: [], timer: null, busy: {}, busNo: Number((() => { try { return localStorage.getItem('confBusNo'); } catch (e) { return 0; } })()) || 0 };
 function vCheckin(m) {
   m.innerHTML = head('الحضور', 'دوّر بالسيريال أو الاسم أو الموبايل، ودوس على الزرار',
     `<button class="btn" id="ciRf">${ico('refresh')}تحديث</button>`) +
@@ -505,6 +505,7 @@ function vCheckin(m) {
      <button data-t="bus" class="${CI.tab === 'bus' ? 'on' : ''}">🚌 تركيب الباص <span id="ciBusN"></span></button>
      <button data-t="self" class="${CI.tab === 'self' ? 'on' : ''}">🏠 دخول البيت <span id="ciSelfN"></span></button>
    </div>
+   <div id="ciBuses"></div>
    <div class="tools" style="margin-top:14px">
      <div class="search" style="flex:3 1 260px">${ico('search')}<input id="ciQ" placeholder="سيريال أو اسم أو موبايل" value="${esc(CI.q)}" autocomplete="off" inputmode="search" style="font-size:18px;min-height:54px"></div>
      <select id="ciR"><option value="">كل المناطق</option>${S.regions.map(r => `<option value="${r.k}" ${CI.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select>
@@ -512,7 +513,17 @@ function vCheckin(m) {
    </div>
    <div id="ciBar" class="cibar"></div>
    <div id="ciList"><div class="empty"><span class="spin"></span></div></div>`;
+  const drawBuses = () => {
+    const box = $('#ciBuses'); if (!box) return;
+    if (CI.tab !== 'bus') { box.innerHTML = ''; return; }
+    const tot = CI.buses.reduce((a, b) => a + b.count, 0), cap = CI.buses.reduce((a, b) => a + b.cap, 0);
+    box.innerHTML = `<div class="buses">${CI.buses.map(b => { const full = b.count >= b.cap, pct = b.cap ? b.count / b.cap * 100 : 0;
+      return `<button class="busc ${CI.busNo === b.no ? 'on' : ''} ${full ? 'full' : ''}" data-no="${b.no}"><span class="bn">🚌 ${b.no}</span><b>${fmt(b.count)}<small>/${fmt(b.cap)}</small></b><span class="bar"><i style="width:${pct}%"></i></span><span class="small">${full ? 'مليان' : 'فاضل ' + fmt(b.cap - b.count)}</span></button>`; }).join('')}</div>
+      <div class="small mut" style="margin-top:6px">${CI.busNo ? `بتركّب في <b style="color:var(--ink)">باص ${CI.busNo}</b> — دوس على باص تاني عشان تغيّر.` : '<b style="color:var(--bad)">اختار الباص اللي واقف عنده الأول.</b>'} · الإجمالي ${fmt(tot)} من ${fmt(cap)}</div>`;
+    $$('.busc', box).forEach(x => x.onclick = () => { CI.busNo = Number(x.dataset.no); try { localStorage.setItem('confBusNo', CI.busNo); } catch (e) {} drawBuses(); draw(); $('#ciQ').focus(); });
+  };
   const draw = () => {
+    drawBuses();
     const q = CI.q.trim().toLowerCase(), qd = q.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)), st = $('#ciS').value;
     const inTab = CI.list.filter(b => (CI.tab === 'bus' ? b.bus === 'bus' : b.bus !== 'bus') && (!CI.region || b.region === CI.region));
     const done = inTab.filter(b => b.checkinAt).length;
@@ -531,14 +542,14 @@ function vCheckin(m) {
         <div class="ser">${esc(b.id)}</div>
         <div class="who"><b>${esc(b.name)}</b><div class="small mut">${esc(b.church)} · ${regionTag(b.region)} · <span dir="ltr">${esc(b.phone)}</span></div>
           ${other ? `<div class="small" style="color:var(--warn);font-weight:700">${isBus ? 'حاجز باص' : 'حاجز من غير باص'}</div>` : ''}
-          ${b.checkinAt ? `<div class="small" style="color:var(--ok)">✓ ${isBus ? 'ركب' : 'دخل'} ${esc(b.checkinAt.slice(11) || b.checkinAt)}${b.checkinBy ? ' — ' + esc(b.checkinBy) : ''}</div>` : ''}</div>
+          ${b.checkinAt ? `<div class="small" style="color:var(--ok)">✓ ${b.where === 'bus' ? 'ركب باص ' + esc(b.busNo) : 'دخل البيت'} ${esc(b.checkinAt.slice(11) || b.checkinAt)}${b.checkinBy ? ' — ' + esc(b.checkinBy) : ''}</div>` : ''}</div>
         <div class="act">${b.checkinAt ? (isAdmin() ? `<button class="btn sm" data-a="undo">تراجع</button>` : '<span class="pill confirmed">✓</span>')
-          : `<button class="btn pri cibtn" data-a="in">${isBus ? '🚌 ركب' : '🏠 دخل'}</button>`}</div></div>`;
+          : `<button class="btn pri cibtn" data-a="in">${CI.tab === 'bus' ? '🚌 ركب' + (CI.busNo ? ' ' + CI.busNo : '') : '🏠 دخل'}</button>`}</div></div>`;
     }).join('') + (rows.length === 80 ? '<p class="small mut" style="text-align:center">بيظهر أول 80 — دوّر عشان توصل أسرع</p>' : '')
       : `<div class="empty">${CI.list.length ? 'مفيش حد بالبحث ده' : 'مفيش حجوزات'}</div>`;
   };
   const load = async (btn) => {
-    await busy(btn, async () => { try { CI.list = (await api('checkinData')).list; draw(); } catch (e) { $('#ciList').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; } });
+    await busy(btn, async () => { try { const d = await api('checkinData'); Object.assign(CI, { list: d.list, buses: d.buses || [], houseCount: d.houseCount || 0, unknown: d.unknown || [] }); if (CI.busNo > CI.buses.length) CI.busNo = 0; draw(); } catch (e) { $('#ciList').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; } });
   };
   $$('.citabs button', m).forEach(b => b.onclick = () => { CI.tab = b.dataset.t; $$('.citabs button', m).forEach(x => x.classList.toggle('on', x === b)); draw(); $('#ciQ').focus(); });
   $('#ciQ').oninput = e => { CI.q = e.target.value; draw(); };
@@ -552,20 +563,23 @@ function vCheckin(m) {
     CI.busy[id] = 1;
     try {
       if (a.dataset.a === 'in') {
-        b.checkinAt = 'جاري…'; draw(); // يظهر على طول
-        const r = await api('checkin', { id });
-        b.checkinAt = r.checkinAt; b.checkinBy = r.checkinBy;
-        toast(r.already ? `${r.name} اتسجل قبل كده (${r.checkinAt} — ${r.checkinBy})` : `✓ ${r.name}`, r.already ? 'bad' : 'ok');
+        if (CI.tab === 'bus' && !CI.busNo) { toast('اختار الباص الأول', 'bad'); return; }
+        const mode = CI.tab === 'bus' ? 'bus' : 'house', no = CI.busNo;
+        b.checkinAt = 'جاري…'; b.where = mode; b.busNo = mode === 'bus' ? no : ''; draw(); // يظهر على طول
+        const r = await api('checkin', { id, mode, busNo: no });
+        Object.assign(b, { checkinAt: r.checkinAt, checkinBy: r.checkinBy, where: r.where, busNo: r.busNo });
+        if (!r.already && r.where === 'bus') { const bb = CI.buses.find(x => x.no === r.busNo); if (bb) bb.count++; }
+        toast(r.already ? `${r.name} اتسجل قبل كده (${r.where === 'bus' ? 'باص ' + r.busNo : 'البيت'} — ${r.checkinAt}${r.checkinBy ? ' — ' + r.checkinBy : ''})` : `✓ ${r.name}${r.where === 'bus' ? ' — باص ' + r.busNo : ''}`, r.already ? 'bad' : 'ok');
         CI.q = ''; $('#ciQ').value = ''; $('#ciQ').focus();
       } else if (await ask('تراجع عن الحضور؟', `${b.name} هيرجع «لسه».`, 'تراجع', 'bad')) {
-        await api('uncheck', { id }); b.checkinAt = ''; b.checkinBy = ''; toast('اتلغى تسجيل الحضور');
+        await api('uncheck', { id }); if (b.where === 'bus') { const bb = CI.buses.find(x => x.no === b.busNo); if (bb) bb.count--; } Object.assign(b, { checkinAt: '', checkinBy: '', where: '', busNo: '' }); toast('اتلغى تسجيل الحضور');
       }
-    } catch (x) { if (b.checkinAt === 'جاري…') b.checkinAt = ''; toast(x.message, 'bad'); }
+    } catch (x) { if (b.checkinAt === 'جاري…') { b.checkinAt = ''; b.where = ''; b.busNo = ''; } toast(x.message, 'bad'); }
     finally { delete CI.busy[id]; draw(); }
   });
   load();
   clearInterval(CI.timer);
-  CI.timer = setInterval(() => { if (!document.hidden && location.hash === '#checkin' && !Object.keys(CI.busy).length) api('checkinData').then(d => { CI.list = d.list; draw(); }).catch(() => {}); }, 30000);
+  CI.timer = setInterval(() => { if (!document.hidden && location.hash === '#checkin' && !Object.keys(CI.busy).length) api('checkinData').then(d => { Object.assign(CI, { list: d.list, buses: d.buses || [], houseCount: d.houseCount || 0, unknown: d.unknown || [] }); draw(); }).catch(() => {}); }, 20000);
   $('#ciQ').focus();
 }
 
@@ -629,6 +643,9 @@ function vSettings(m) {
     <div class="card"><h3>أسعار الاشتراك</h3><p class="small mut" style="margin:-6px 0 14px">الخادم بيختار باص أو لا، والسعر بيتحسب لوحده. تغيير السعر بيطبق على الحجوزات الجديدة بس.</p><div class="grid">
       <label class="f">🚌 بالباص (جنيه)<input name="feeBus" type="number" min="0" inputmode="numeric" value="${esc(s.feeBus)}"></label>
       <label class="f">من غير باص (جنيه)<input name="feeSelf" type="number" min="0" inputmode="numeric" value="${esc(s.feeSelf)}"></label></div></div>
+    <div class="card"><h3>الباصات</h3><p class="small mut" style="margin:-6px 0 14px">بيتعمل جدول لكل باص في تاب Bus في الشيت. لو غيّرت العدد أو السعة، اللي ركبوا بيفضلوا متسجلين.</p><div class="grid">
+      <label class="f">عدد الباصات<input name="busCount" type="number" min="1" max="30" inputmode="numeric" value="${esc(s.busCount)}"></label>
+      <label class="f">السعة لكل باص<input name="busCap" type="number" min="1" max="150" inputmode="numeric" value="${esc(s.busCap)}"></label></div></div>
     <div class="card"><h3>عدد الأماكن لكل منطقة</h3><p class="small mut" style="margin:-6px 0 14px">لما المنطقة تكمل، أي حجز جديد بيروح قائمة الانتظار. اكتب 0 لو مفيش حد أقصى.</p>
       <div class="grid">${S.regions.map(r => `<label class="f"><span style="display:flex;align-items:center;gap:8px"><span class="dot" style="--c:${RC[r.k]}"></span>${r.n}</span><input name="cap_${r.k}" type="number" min="0" value="${esc(s.caps[r.k] || 0)}"><small>مؤكد حالياً: ${fmt(S.stats.regions[r.k].confirmed)}</small></label>`).join('')}</div></div>
     <div class="card"><h3>الإبراشيات</h3><p class="small mut" style="margin:-6px 0 14px">كل سطر إبراشية. ضيف أو عدّل أو امسح، والقايمة بتتغير عند الخدام على طول بعد الحفظ.</p>
@@ -642,7 +659,7 @@ function vSettings(m) {
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
     const dioceses = {}; S.regions.forEach(r => { dioceses[r.k] = String(d['dio_' + r.k] || '').split('\n').map(x => x.trim()).filter(Boolean); });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
@@ -681,7 +698,7 @@ function vAccount(m) {
 /* ---------------- export ---------------- */
 function exportXlsx(only, label) {
   if (!window.XLSX) { toast('ثانية واحدة… المكتبة لسه بتحمل', 'bad'); return; }
-  const row = b => ({ 'السيريال': Number(b.id), 'تاريخ التسجيل': b.createdAt, 'الاسم': b.name, 'الموبايل': b.phone, 'المنطقة': regionName(b.region), 'الإبراشية': b.church, 'المواصلات': BUS[b.bus] || '', 'وسيلة الدفع': PAY[b.pay] || '', 'السعر': b.price, 'المدفوع': b.paid, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'المرتجع': b.refund || 0, 'سبب الإلغاء': b.cancelReason, 'الحضور': b.checkinAt ? (b.bus === 'bus' ? 'ركب ' : 'دخل ') + b.checkinAt : '' });
+  const row = b => ({ 'السيريال': Number(b.id), 'تاريخ التسجيل': b.createdAt, 'الاسم': b.name, 'الموبايل': b.phone, 'المنطقة': regionName(b.region), 'الإبراشية': b.church, 'المواصلات': BUS[b.bus] || '', 'وسيلة الدفع': PAY[b.pay] || '', 'السعر': b.price, 'المدفوع': b.paid, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'المرتجع': b.refund || 0, 'سبب الإلغاء': b.cancelReason });
   const all = (Array.isArray(only) ? only : S.bookings).slice().sort((a, b) => Number(a.id) - Number(b.id));
   const wb = XLSX.utils.book_new();
   const add = (name, list) => { const ws = XLSX.utils.json_to_sheet(list.map(row)); ws['!cols'] = [8, 16, 26, 14, 16, 24, 12, 12, 8, 8, 8, 16, 8, 24].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };

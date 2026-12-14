@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v10';
+  var KEY = 'confDemo_v11';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
@@ -22,7 +22,10 @@ var Demo = (function () {
     hash: hash,
     uuid: function () { return Math.random().toString(36).slice(2) + Date.now().toString(36); },
     now: now,
-    lock: function (fn) { return fn(); }
+    lock: function (fn) { return fn(); },
+    attendance: function () { db.att = db.att || { buses: {}, house: [] }; return JSON.parse(JSON.stringify(db.att)); },
+    attMark: function (kind, no, rec) { db.att = db.att || { buses: {}, house: [] }; if (kind === 'bus') (db.att.buses[no] = db.att.buses[no] || []).push(rec); else db.att.house.push(rec); save(); },
+    attUnmark: function (id) { var f = function (a) { return a.filter(function (e) { return String(e.id) !== String(id); }); }; for (var k in db.att.buses) db.att.buses[k] = f(db.att.buses[k]); db.att.house = f(db.att.house); save(); }
   };
   function seed() {
     db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, fee: 0, feeBus: 700, feeSelf: 500, caps: { cairo: 500, bahary: 220, qebly: 180 } } };
