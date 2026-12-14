@@ -1,0 +1,480 @@
+/* ============================================================
+   app.js — واجهة نظام الحجز
+   ============================================================ */
+(function () {
+'use strict';
+
+const LIVE = !!(window.CONFIG && String(CONFIG.API_URL || '').trim());
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Number(n || 0).toLocaleString('en-US');
+const ST = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'ملغي' };
+const ROLE = { admin: 'أدمن', servant: 'خادم' };
+const RC = { cairo: 'var(--cairo)', giza: 'var(--giza)', bahary: 'var(--bahary)', qebly: 'var(--qebly)' };
+const PAGE = 50;
+
+const I = {
+  dash: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
+  plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  down: '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'
+};
+const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+const S = { token: null, user: null, settings: null, regions: [], bookings: [], users: [], stats: null, f: { q: '', region: '', status: '', servant: '', page: 0 }, lastRegion: '' };
+try { S.token = localStorage.getItem('confToken'); S.lastRegion = localStorage.getItem('confRegion') || ''; } catch (e) {}
+
+/* ---------------- API ---------------- */
+async function api(action, data) {
+  const body = Object.assign({ action, token: S.token }, data || {});
+  let r;
+  try {
+    if (!LIVE) r = await Demo.handle(body);
+    else { const res = await fetch(CONFIG.API_URL, { method: 'POST', body: JSON.stringify(body) }); r = await res.json(); }
+  } catch (e) { throw new Error('مفيش اتصال بالسيرفر. اتأكد من النت وجرب تاني.'); }
+  if (!r || !r.ok) {
+    if (r && r.error === 'AUTH') { endSession(); throw new Error('انتهت الجلسة، ادخل تاني'); }
+    throw new Error((r && r.error) || 'حصل خطأ');
+  }
+  return r.data;
+}
+
+/* ---------------- UI helpers ---------------- */
+function toast(t, kind) {
+  const d = document.createElement('div'); d.className = 'toast ' + (kind || 'ok'); d.textContent = t;
+  $('#toasts').appendChild(d); setTimeout(() => d.remove(), kind === 'bad' ? 5000 : 3200);
+}
+function modal({ title, body, foot, size }) {
+  const ov = document.createElement('div'); ov.className = 'ov';
+  ov.innerHTML = `<div class="dlg ${size || ''}" role="dialog" aria-modal="true"><header><h2></h2><button class="x" type="button" aria-label="إغلاق">×</button></header><div class="body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`;
+  $('h2', ov).textContent = title;
+  document.body.appendChild(ov);
+  const prev = document.activeElement;
+  const key = e => { if (e.key === 'Escape') close(); };
+  function close() { ov.remove(); document.removeEventListener('keydown', key); prev && prev.focus && prev.focus(); }
+  document.addEventListener('keydown', key);
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  $('.x', ov).onclick = close;
+  setTimeout(() => { const f = $('input:not([type=hidden]),select,textarea', ov) || $('footer .btn', ov); f && f.focus(); }, 30);
+  return { el: ov, close };
+}
+function ask(title, text, okLabel, cls, input) {
+  return new Promise(res => {
+    const m = modal({ title, size: 'sm', body: `<p style="margin-top:0"></p>${input ? `<label class="f">${esc(input)}<input id="askIn"></label>` : ''}`, foot: `<button class="btn ${cls || 'pri'}" data-ok>${esc(okLabel)}</button><button class="btn" data-no>رجوع</button>` });
+    $('.body p', m.el).textContent = text;
+    $('[data-ok]', m.el).onclick = () => { const v = input ? $('#askIn', m.el).value.trim() : true; m.close(); res(v === '' ? ' ' : v); };
+    $('[data-no]', m.el).onclick = () => { m.close(); res(null); };
+  });
+}
+async function busy(btn, fn) {
+  if (!btn) return fn();
+  const t = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin" style="width:18px;height:18px;border-width:2px"></span>';
+  try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = t; }
+}
+const formData = f => Object.fromEntries(new FormData(f).entries());
+const regionName = k => k === 'all' ? 'كل المناطق' : (S.regions.find(r => r.k === k) || {}).n || k || '—';
+const regionTag = k => `<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span class="dot" style="--c:${RC[k] || 'var(--mut)'}"></span>${esc(regionName(k))}</span>`;
+const pill = st => `<span class="pill ${st}">${ST[st] || st}</span>`;
+const userName = u => (S.users.find(x => x.username === u) || {}).name || (S.user && S.user.username === u ? S.user.name : u);
+const isAdmin = () => S.user && S.user.role === 'admin';
+
+/* ---------------- session ---------------- */
+function endSession() {
+  S.token = null; S.user = null;
+  try { localStorage.removeItem('confToken'); } catch (e) {}
+  showLogin();
+}
+async function showLogin() {
+  $('#app').hidden = true; $('#boot').hidden = true; $('#login').hidden = false;
+  try { const i = await api('info'); $('#lTitle').textContent = i.title; if (i.subtitle) $('#lSub').textContent = i.subtitle; document.title = i.title + ' — الحجز'; } catch (e) {}
+  setTimeout(() => $('#loginForm [name=username]').focus(), 50);
+}
+$('#loginForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const d = formData(e.target);
+  if (!d.username || !d.password) { $('#loginMsg').innerHTML = '<div class="msg bad">اكتب اسم المستخدم وكلمة السر</div>'; return; }
+  busy($('#loginBtn'), async () => {
+    try {
+      const r = await api('login', d);
+      S.token = r.token; try { localStorage.setItem('confToken', r.token); } catch (x) {}
+      $('#loginMsg').innerHTML = ''; e.target.reset();
+      await start();
+    } catch (x) { $('#loginMsg').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+  });
+});
+async function logout() { try { await api('logout'); } catch (e) {} endSession(); }
+$('#logout').onclick = logout; $('#logout2').onclick = logout;
+
+async function refresh() {
+  const d = await api('boot');
+  Object.assign(S, { user: d.user, settings: d.settings, regions: d.regions, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  $('#meName').textContent = S.user.name || S.user.username;
+  $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
+  $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
+  document.title = S.settings.title + ' — الحجز';
+}
+async function start() {
+  $('#login').hidden = true; $('#boot').hidden = false;
+  try { await refresh(); }
+  catch (e) {
+    if (S.token) { $('#boot').innerHTML = `<div class="msg bad">${esc(e.message)}</div><button class="btn pri" id="retry">حاول تاني</button>`; $('#retry').onclick = () => location.reload(); }
+    return;
+  }
+  $('#boot').hidden = true; $('#app').hidden = false;
+  buildNav(); route();
+}
+
+/* ---------------- nav / routing ---------------- */
+function views() {
+  return isAdmin()
+    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['users', 'المستخدمين', 'users'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']]
+    : [['add', 'حجز جديد', 'plus'], ['bookings', 'حجوزاتي', 'list'], ['account', 'حسابي', 'user']];
+}
+function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span></a>`).join(''); }
+function route() {
+  if (!S.user) return;
+  const vs = views().map(v => v[0]); let v = location.hash.slice(1);
+  if (!vs.includes(v)) v = vs[0];
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  const m = $('#main'); m.innerHTML = '';
+  ({ dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+const head = (t, sub, actions) => `<div class="head"><div><h1>${esc(t)}</h1>${sub ? `<p class="mut" style="margin:6px 0 0">${sub}</p>` : ''}</div><div style="display:flex;gap:8px;flex-wrap:wrap">${actions || ''}</div></div>`;
+async function reload(btn) { await busy(btn, async () => { try { await refresh(); route(); } catch (e) { toast(e.message, 'bad'); } }); }
+
+/* ---------------- dashboard ---------------- */
+function vDash(m) {
+  const st = S.stats, s = S.settings, caps = s.caps;
+  const capTotal = S.regions.reduce((a, r) => a + (caps[r.k] || 0), 0);
+  const due = s.fee ? s.fee * (st.confirmed + st.waitlist) - st.paid : 0;
+  const bySrv = {};
+  S.bookings.filter(b => b.status !== 'cancelled').forEach(b => { (bySrv[b.servant] ??= { n: 0, r: {} }).n++; bySrv[b.servant].r[b.region] = (bySrv[b.servant].r[b.region] || 0) + 1; });
+  const srv = Object.entries(bySrv).sort((a, b) => b[1].n - a[1].n);
+  const maxS = Math.max(1, ...srv.map(x => x[1].n));
+  const recent = S.bookings.slice().sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 7);
+  m.innerHTML = head(s.title, esc(s.subtitle || ''), `<button class="btn" id="rf">${ico('refresh')}تحديث</button><a class="btn pri" href="#add">${ico('plus')}حجز جديد</a>`) +
+  `${s.open ? '' : '<div class="msg bad" style="margin-bottom:16px">الحجز مقفول حالياً — الخدام مش هيقدروا يسجلوا. افتحه من الإعدادات.</div>'}
+  <div class="kpis">
+    <div class="card kpi"><span>حجوزات مؤكدة</span><b>${fmt(st.confirmed)}</b><small>${capTotal ? 'من ' + fmt(capTotal) + ' مكان' : 'من غير حد أقصى'}</small></div>
+    <div class="card kpi"><span>قائمة الانتظار</span><b style="color:var(--warn)">${fmt(st.waitlist)}</b><small>بتتأكد لوحدها لما يفضى مكان</small></div>
+    <div class="card kpi"><span>ملغي</span><b style="color:var(--mut)">${fmt(st.cancelled)}</b><small>&nbsp;</small></div>
+    <div class="card kpi"><span>المبالغ المحصلة</span><b>${fmt(st.paid)}</b><small>${s.fee ? 'متبقي ' + fmt(Math.max(0, due)) + ' ج' : 'جنيه'}</small></div>
+  </div>
+  <div class="regions">${S.regions.map(r => {
+    const x = st.regions[r.k], cap = caps[r.k] || 0, pct = cap ? Math.min(100, x.confirmed / cap * 100) : (st.confirmed ? x.confirmed / st.confirmed * 100 : 0);
+    return `<div class="card reg" style="--c:${RC[r.k]}"><div class="top"><h3>${r.n}</h3><span class="num">${fmt(x.confirmed)}${cap ? `<small class="mut" style="font-size:15px;font-weight:600"> / ${fmt(cap)}</small>` : ''}</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="row"><span>${cap ? (cap - x.confirmed > 0 ? 'فاضي ' + fmt(cap - x.confirmed) : 'كامل العدد') : 'مؤكد'}</span><span>${x.waitlist ? fmt(x.waitlist) + ' انتظار · ' : ''}${fmt(x.paid)} ج</span></div></div>`;
+  }).join('')}</div>
+  <div class="two">
+    <div class="card"><h3>الحجوزات حسب الخادم</h3>${srv.length ? srv.map(([u, x]) => `<div class="hbar"><span>${esc(userName(u))}</span><div class="track" style="width:${x.n / maxS * 100}%">${S.regions.map(r => x.r[r.k] ? `<i style="width:${x.r[r.k] / x.n * 100}%;background:${RC[r.k]}" title="${r.n}: ${x.r[r.k]}"></i>` : '').join('')}</div><b>${fmt(x.n)}</b></div>`).join('') : '<div class="empty">لسه مفيش حجوزات</div>'}</div>
+    <div class="card"><h3>آخر الحجوزات</h3>${recent.length ? recent.map(b => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(b.name)}</b><div class="small mut">${regionTag(b.region)} · ${esc(userName(b.servant))}</div></div><div style="text-align:end">${pill(b.status)}<div class="small mut">${esc(b.createdAt)}</div></div></div>`).join('') : '<div class="empty">لسه مفيش حجوزات</div>'}<a href="#bookings" class="btn ghost" style="margin-top:8px">كل الحجوزات ←</a></div>
+  </div>`;
+  $('#rf').onclick = e => reload(e.currentTarget);
+}
+
+/* ---------------- bookings list ---------------- */
+function vBookings(m) {
+  const adm = isAdmin(), f = S.f;
+  m.innerHTML = head(adm ? 'الحجوزات' : 'حجوزاتي', adm ? '' : 'الشباب اللي انت سجلتهم. لو محتاج تعديل أو إلغاء كلم الأدمن.',
+    `<button class="btn" id="rf">${ico('refresh')}تحديث</button>${adm ? `<button class="btn" id="xl">${ico('down')}تنزيل Excel</button>` : ''}<a class="btn pri" href="#add">${ico('plus')}حجز جديد</a>`) +
+  `<div class="tools">
+    <div class="search">${ico('search')}<input id="q" placeholder="بحث بالاسم أو الموبايل أو الكنيسة أو رقم الحجز" value="${esc(f.q)}"></div>
+    <select id="fr"><option value="">كل المناطق</option>${S.regions.map(r => `<option value="${r.k}" ${f.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select>
+    <select id="fs"><option value="">كل الحالات</option>${Object.entries(ST).map(([k, n]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    ${adm ? `<select id="fv"><option value="">كل الخدام</option>${S.users.map(u => `<option value="${esc(u.username)}" ${f.servant === u.username ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}
+  </div>
+  <div class="tbl"><table class="stack"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>الكنيسة</th><th>المنطقة</th><th>المدفوع</th><th>الحالة</th>${adm ? '<th>سجّله</th><th></th>' : ''}</tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="pager" id="pg"></div>`;
+  const draw = () => {
+    const q = f.q.trim().toLowerCase();
+    const list = S.bookings.filter(b => (!f.region || b.region === f.region) && (!f.status || b.status === f.status) && (!f.servant || b.servant === f.servant) &&
+      (!q || [b.name, b.phone, b.church, b.id, b.notes].some(v => String(v || '').toLowerCase().includes(q)))).sort((a, b) => Number(b.id) - Number(a.id));
+    const pages = Math.max(1, Math.ceil(list.length / PAGE)); f.page = Math.min(f.page, pages - 1);
+    const rows = list.slice(f.page * PAGE, f.page * PAGE + PAGE);
+    $('#tb').innerHTML = rows.length ? rows.map(b => `<tr data-id="${esc(b.id)}" class="is-${b.status}" style="cursor:pointer">
+      <td class="code">${esc(b.id)}</td><td><b>${esc(b.name)}</b></td><td class="num"><span dir="ltr">${esc(b.phone)}</span></td><td>${esc(b.church)}</td><td>${regionTag(b.region)}</td>
+      <td class="num">${fmt(b.paid)}</td><td>${pill(b.status)}</td>
+      ${adm ? `<td>${esc(userName(b.servant))}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button>${b.status === 'cancelled' ? '<button class="btn sm" data-a="restore">استرجاع</button>' : '<button class="btn sm" data-a="cancel">إلغاء</button>'}</div></td>` : ''}</tr>`).join('')
+      : `<tr><td colspan="9" class="empty">${S.bookings.length ? 'مفيش نتايج للبحث ده' : 'لسه مفيش حجوزات'}</td></tr>`;
+    const paid = list.reduce((a, b) => a + (b.status !== 'cancelled' ? b.paid : 0), 0);
+    $('#pg').innerHTML = `<span>${fmt(list.length)} حجز · المدفوع ${fmt(paid)} ج</span>${pages > 1 ? `<div><button class="btn sm" id="pv" ${f.page ? '' : 'disabled'}>السابق</button><span style="align-self:center">صفحة ${fmt(f.page + 1)} من ${fmt(pages)}</span><button class="btn sm" id="nx" ${f.page < pages - 1 ? '' : 'disabled'}>التالي</button></div>` : ''}`;
+    $('#pv') && ($('#pv').onclick = () => { f.page--; draw(); });
+    $('#nx') && ($('#nx').onclick = () => { f.page++; draw(); });
+  };
+  draw();
+  $('#q').oninput = e => { f.q = e.target.value; f.page = 0; draw(); };
+  $('#fr').onchange = e => { f.region = e.target.value; f.page = 0; draw(); };
+  $('#fs').onchange = e => { f.status = e.target.value; f.page = 0; draw(); };
+  $('#fv') && ($('#fv').onchange = e => { f.servant = e.target.value; f.page = 0; draw(); });
+  $('#rf').onclick = e => reload(e.currentTarget);
+  $('#xl') && ($('#xl').onclick = exportXlsx);
+  $('#tb').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    const b = S.bookings.find(x => x.id === tr.dataset.id); if (!b) return;
+    const a = e.target.closest('button[data-a]');
+    if (a && a.dataset.a === 'cancel') return doCancel(b);
+    if (a && a.dataset.a === 'restore') return doRestore(b);
+    adm ? editBooking(b) : viewBooking(b);
+  });
+}
+
+function viewBooking(b) {
+  modal({ title: 'حجز #' + b.id, body: `<div class="meta"><span>اتسجل ${esc(b.createdAt)}</span>${b.updatedAt ? `<span>آخر تعديل ${esc(b.updatedAt)}</span>` : ''}</div>
+    <div class="grid">${[['الاسم', esc(b.name)], ['الموبايل', `<span dir="ltr">${esc(b.phone)}</span>`], ['الكنيسة', esc(b.church)], ['المنطقة', regionTag(b.region)], ['السن', esc(b.age || '—')], ['النوع', b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '—'], ['المدفوع', fmt(b.paid) + ' ج'], ['الحالة', pill(b.status)]].map(([k, v]) => `<div><div class="small mut">${k}</div><b>${v}</b></div>`).join('')}
+    ${b.cancelReason ? `<div class="full"><div class="small mut">سبب الإلغاء</div>${esc(b.cancelReason)}</div>` : ''}${b.notes ? `<div class="full"><div class="small mut">ملاحظات</div>${esc(b.notes)}</div>` : ''}</div>
+    <p class="msg" style="margin-bottom:0;margin-top:18px">التعديل والإلغاء للأدمن بس.</p>` });
+}
+
+/* booking form fields (shared by add + edit) */
+function bookingFields(b, opt) {
+  b = b || {}; opt = opt || {};
+  const lock = opt.lockRegion, reg = b.region || lock || S.lastRegion;
+  return `<label class="f full">اسم الشاب بالكامل<input name="name" value="${esc(b.name)}" required autocomplete="off"></label>
+  <label class="f">رقم الموبايل<input name="phone" value="${esc(b.phone)}" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" required autocomplete="off"></label>
+  <label class="f">الكنيسة<input name="church" value="${esc(b.church)}" required list="churches" autocomplete="off"></label>
+  <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''} ${lock && lock !== r.k ? 'disabled' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>
+  <label class="f">السن <small>(اختياري)</small><input name="age" type="number" min="10" max="70" inputmode="numeric" value="${esc(b.age)}"></label>
+  <div><div class="small" style="font-weight:600;margin-bottom:6px">النوع <small class="mut" style="font-weight:400">(اختياري)</small></div><div class="chips"><label><input type="radio" name="gender" value="m" ${b.gender === 'm' ? 'checked' : ''}>ذكر</label><label><input type="radio" name="gender" value="f" ${b.gender === 'f' ? 'checked' : ''}>أنثى</label></div></div>
+  <label class="f">المبلغ المدفوع (جنيه)${S.settings.fee ? `<small>رسوم الاشتراك ${fmt(S.settings.fee)} ج</small>` : ''}<input name="paid" type="number" min="0" inputmode="numeric" value="${esc(b.paid ?? 0)}"></label>
+  ${opt.admin ? `<label class="f">الحالة<select name="status">${Object.entries(ST).map(([k, n]) => `<option value="${k}" ${b.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+  <label class="f">الخادم المسؤول<select name="servant">${S.users.map(u => `<option value="${esc(u.username)}" ${b.servant === u.username ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
+  <label class="f full" id="crWrap" ${b.status === 'cancelled' ? '' : 'hidden'}>سبب الإلغاء<input name="cancelReason" value="${esc(b.cancelReason)}"></label>` : ''}
+  <label class="f full">ملاحظات <small>(اختياري)</small><textarea name="notes">${esc(b.notes)}</textarea></label>
+  <datalist id="churches">${[...new Set(S.bookings.map(x => x.church).filter(Boolean))].slice(0, 200).map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
+}
+function checkForm(d) {
+  if (!d.name || d.name.trim().length < 3) return 'اكتب اسم الشاب بالكامل';
+  const p = String(d.phone || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g, '');
+  if (!/^01[0125]\d{8}$/.test(p)) return 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015';
+  if (!d.church || !d.church.trim()) return 'اكتب اسم الكنيسة';
+  if (!d.region) return 'اختار المنطقة';
+  return '';
+}
+
+function editBooking(b) {
+  const m = modal({ title: 'تعديل حجز #' + b.id,
+    body: `<div class="meta"><span>اتسجل ${esc(b.createdAt)} بواسطة ${esc(userName(b.servant))}</span>${b.updatedAt ? `<span>آخر تعديل ${esc(b.updatedAt)} — ${esc(userName(b.updatedBy))}</span>` : ''}</div>
+    <form id="ef" class="grid" novalidate>${bookingFields(b, { admin: true })}<div class="full" id="em"></div></form>
+    <div class="danger"><div><b>إجراءات الحجز</b><div class="small mut">الإلغاء بيحتفظ بالبيانات، المسح نهائي.</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">
+    ${b.status === 'cancelled' ? '<button class="btn" id="eRestore" type="button">استرجاع الحجز</button>' : '<button class="btn" id="eCancel" type="button" style="color:var(--bad)">إلغاء الحجز</button>'}<button class="btn bad" id="eDel" type="button">مسح نهائي</button></div></div>`,
+    foot: `<button class="btn pri" id="eSave">حفظ التعديلات</button><button class="btn" id="eClose">رجوع</button>` });
+  const f = $('#ef', m.el);
+  $('[name=status]', f).onchange = e => { $('#crWrap', f).hidden = e.target.value !== 'cancelled'; };
+  $('#eClose', m.el).onclick = m.close;
+  f.onsubmit = e => { e.preventDefault(); $('#eSave', m.el).click(); };
+  $('#eSave', m.el).onclick = e => {
+    const d = formData(f), er = checkForm(d);
+    if (er) { $('#em', f).innerHTML = `<div class="msg bad">${esc(er)}</div>`; return; }
+    busy(e.currentTarget, async () => {
+      try { const r = await api('update', Object.assign(d, { id: b.id })); m.close(); toast('اتحفظت التعديلات'); if (r.promoted) toast('اتأكد حجز ' + r.promoted.name + ' من قائمة الانتظار'); await reload(); }
+      catch (x) { $('#em', f).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+    });
+  };
+  $('#eCancel', m.el) && ($('#eCancel', m.el).onclick = () => { m.close(); doCancel(b); });
+  $('#eRestore', m.el) && ($('#eRestore', m.el).onclick = () => { m.close(); doRestore(b); });
+  $('#eDel', m.el).onclick = async () => {
+    m.close();
+    if (!await ask('مسح الحجز نهائياً؟', `حجز ${b.name} (#${b.id}) هيتمسح من الشيت ومش هينفع يرجع. لو عايز تحتفظ بالبيانات استخدم "إلغاء الحجز".`, 'امسح نهائياً', 'bad')) return;
+    try { await api('remove', { id: b.id }); toast('اتمسح الحجز'); await reload(); } catch (x) { toast(x.message, 'bad'); }
+  };
+}
+async function doCancel(b) {
+  const reason = await ask('إلغاء حجز ' + b.name, 'الحجز هيتعلّم ملغي وهيفضل موجود في الشيت. لو كان مؤكد، أول واحد في قائمة الانتظار بنفس المنطقة هيتأكد لوحده.', 'إلغاء الحجز', 'bad', 'سبب الإلغاء (اختياري)');
+  if (reason == null) return;
+  try { const r = await api('cancel', { id: b.id, reason: reason.trim() }); toast('اتلغى حجز ' + b.name); if (r.promoted) toast('اتأكد حجز ' + r.promoted.name + ' من قائمة الانتظار'); await reload(); }
+  catch (x) { toast(x.message, 'bad'); }
+}
+async function doRestore(b) {
+  try { const r = await api('restore', { id: b.id }); toast(r.booking.status === 'waitlist' ? 'اترجع على قائمة الانتظار (المنطقة كاملة)' : 'اترجع الحجز مؤكد'); await reload(); }
+  catch (x) { toast(x.message, 'bad'); }
+}
+
+/* ---------------- add ---------------- */
+function vAdd(m) {
+  const adm = isAdmin(), s = S.settings;
+  const lock = !adm && S.user.region && S.user.region !== 'all' ? S.user.region : '';
+  const closed = !s.open && !adm;
+  m.innerHTML = head('حجز جديد', lock ? 'بتسجل لمنطقة ' + regionName(lock) : 'سجّل بيانات الشاب وراجعها قبل الحفظ') +
+  (closed ? '<div class="msg bad">الحجز مقفول حالياً. كلم الأدمن.</div>' :
+  `${!s.open ? '<div class="msg" style="margin-bottom:16px">الحجز مقفول للخدام — انت كأدمن تقدر تسجل عادي.</div>' : ''}
+  <div class="card" style="max-width:860px" id="addCard"><form id="af" class="grid" novalidate>${bookingFields({}, { lockRegion: lock })}<div class="full" id="am"></div>
+  <div class="full" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn pri" id="aSave" type="submit">${ico('plus')}حفظ الحجز</button><button class="btn ghost" type="reset">مسح الخانات</button></div></form></div>`);
+  if (closed) return;
+  const f = $('#af');
+  f.onsubmit = e => {
+    e.preventDefault();
+    const d = formData(f), er = checkForm(d);
+    if (er) { $('#am').innerHTML = `<div class="msg bad">${esc(er)}</div>`; return; }
+    busy($('#aSave'), async () => {
+      try {
+        const r = await api('add', d); const b = r.booking;
+        S.lastRegion = b.region; try { localStorage.setItem('confRegion', b.region); } catch (x) {}
+        refresh().catch(() => {});
+        $('#addCard').innerHTML = `<div class="success"><div class="big">✓</div><h2 style="margin:6px 0">اتسجل ${esc(b.name)}</h2>
+          <p class="mut">رقم الحجز <b style="color:var(--ink);font-size:22px">#${esc(b.id)}</b> · ${regionTag(b.region)}</p>
+          ${b.status === 'waitlist' ? '<p class="msg">المنطقة دي كاملة العدد، فالحجز اتسجل على <b>قائمة الانتظار</b> وهيتأكد لوحده لما يفضى مكان.</p>' : pill('confirmed')}
+          <div style="display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap"><button class="btn pri" id="again">${ico('plus')}تسجيل شاب تاني</button><a class="btn" href="#bookings">${adm ? 'الحجوزات' : 'حجوزاتي'}</a></div></div>`;
+        $('#again').onclick = () => route(); $('#again').focus();
+      } catch (x) { $('#am').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+    });
+  };
+  $('[name=name]', f).focus();
+}
+
+/* ---------------- users ---------------- */
+function vUsers(m) {
+  const cnt = {}; S.bookings.forEach(b => { if (b.status !== 'cancelled') cnt[b.servant] = (cnt[b.servant] || 0) + 1; });
+  m.innerHTML = head('المستخدمين', 'الخدام والأدمن اللي بيدخلوا النظام', `<button class="btn pri" id="nu">${ico('plus')}إضافة خادم</button>`) +
+  `<div class="tbl"><table class="stack"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>المنطقة</th><th>الحجوزات</th><th>الحالة</th><th></th></tr></thead><tbody>
+  ${S.users.map(u => `<tr data-u="${esc(u.username)}"><td><b>${esc(u.name)}</b></td><td><span dir="ltr">${esc(u.username)}</span></td><td>${ROLE[u.role]}</td><td>${u.region ? regionTag(u.region) : 'كل المناطق'}</td><td class="num">${fmt(cnt[u.username] || 0)}</td>
+  <td>${u.active ? '<span class="pill confirmed">نشط</span>' : '<span class="pill off">موقوف</span>'}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button><button class="btn sm" data-a="pw">كلمة السر</button></div></td></tr>`).join('')}
+  </tbody></table></div>`;
+  $('#nu').onclick = () => userDlg(null);
+  $('tbody', m).addEventListener('click', e => {
+    const a = e.target.closest('button[data-a]'); if (!a) return;
+    const u = S.users.find(x => x.username === a.closest('tr').dataset.u);
+    a.dataset.a === 'edit' ? userDlg(u) : pwDlg(u);
+  });
+}
+const randPw = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 8; i++) s += c[Math.floor(Math.random() * c.length)]; return s; };
+function userDlg(u) {
+  const isNew = !u; u = u || { role: 'servant', region: '', active: true };
+  const self = !isNew && u.username === S.user.username;
+  const m = modal({ title: isNew ? 'إضافة خادم' : 'تعديل ' + u.name,
+    body: `<form id="uf" class="grid" novalidate>
+      <label class="f">الاسم<input name="name" value="${esc(u.name)}" required></label>
+      <label class="f">اسم المستخدم <small>إنجليزي من غير مسافات</small><input name="username" dir="ltr" value="${esc(u.username)}" ${isNew ? '' : 'disabled'} autocomplete="off"></label>
+      ${isNew ? `<label class="f">كلمة السر<span style="display:flex;gap:8px"><input name="password" dir="ltr" value="${randPw()}"><button type="button" class="btn sm" id="gp" style="min-height:46px">جديدة</button></span></label>` : ''}
+      <label class="f">الصلاحية<select name="role" ${self ? 'disabled' : ''}><option value="servant" ${u.role === 'servant' ? 'selected' : ''}>خادم — يسجّل بس</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>أدمن — يتحكم في كل حاجة</option></select></label>
+      <label class="f">المنطقة المسموحة<select name="region"><option value="">كل المناطق</option>${S.regions.map(r => `<option value="${r.k}" ${u.region === r.k ? 'selected' : ''}>${r.n} بس</option>`).join('')}</select></label>
+      ${isNew || self ? '' : `<label class="switch full"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}><span class="knob"></span>الحساب نشط (لو قفلته مش هيقدر يدخل)</label>`}
+      <div class="full" id="um"></div></form>`,
+    foot: `<button class="btn pri" id="uSave">${isNew ? 'إضافة' : 'حفظ'}</button><button class="btn" id="uX">رجوع</button>` });
+  $('#uX', m.el).onclick = m.close;
+  $('#gp', m.el) && ($('#gp', m.el).onclick = () => { $('[name=password]', m.el).value = randPw(); });
+  $('#uSave', m.el).onclick = e => {
+    const f = $('#uf', m.el), d = formData(f);
+    const body = { isNew, username: isNew ? d.username : u.username, name: d.name, role: self ? 'admin' : d.role, region: d.region, password: d.password, active: isNew || self ? true : !!$('[name=active]', f).checked };
+    busy(e.currentTarget, async () => {
+      try {
+        await api('userSave', body); m.close(); await reload();
+        if (isNew) credDlg(body.name, body.username, body.password); else toast('اتحفظ');
+      } catch (x) { $('#um', m.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+    });
+  };
+}
+function pwDlg(u) {
+  const m = modal({ title: 'كلمة سر جديدة لـ ' + u.name, size: 'sm',
+    body: `<label class="f">كلمة السر الجديدة<span style="display:flex;gap:8px"><input id="np" dir="ltr" value="${randPw()}"><button type="button" class="btn sm" id="gp" style="min-height:46px">جديدة</button></span></label><div id="pm" style="margin-top:12px"></div>`,
+    foot: `<button class="btn pri" id="pS">تغيير</button><button class="btn" id="pX">رجوع</button>` });
+  $('#pX', m.el).onclick = m.close; $('#gp', m.el).onclick = () => { $('#np', m.el).value = randPw(); };
+  $('#pS', m.el).onclick = e => busy(e.currentTarget, async () => {
+    const p = $('#np', m.el).value.trim();
+    try { await api('userReset', { username: u.username, password: p }); m.close(); credDlg(u.name, u.username, p); }
+    catch (x) { $('#pm', m.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+  });
+}
+function credDlg(name, user, pw) {
+  const link = location.href.split('#')[0];
+  const txt = `أهلاً ${name}\nده حسابك على نظام حجز ${S.settings.title}:\nالرابط: ${link}\nاسم المستخدم: ${user}\nكلمة السر: ${pw}`;
+  const m = modal({ title: 'بيانات الدخول', size: 'sm', body: `<p class="mut" style="margin-top:0">ابعت البيانات دي للخادم (كلمة السر مش هتظهر تاني):</p><pre style="background:var(--soft);padding:14px;border-radius:10px;white-space:pre-wrap;font:inherit;margin:0" id="ct"></pre>`,
+    foot: `<button class="btn pri" id="cp">نسخ</button><a class="btn" id="wa" target="_blank" rel="noopener">إرسال واتساب</a><button class="btn" id="cX">تم</button>` });
+  $('#ct', m.el).textContent = txt;
+  $('#wa', m.el).href = 'https://wa.me/?text=' + encodeURIComponent(txt);
+  $('#cX', m.el).onclick = m.close;
+  $('#cp', m.el).onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); } catch (e) { toast('انسخ النص يدوي', 'bad'); } };
+}
+
+/* ---------------- settings ---------------- */
+function vSettings(m) {
+  const s = S.settings;
+  m.innerHTML = head('الإعدادات', 'بيانات المؤتمر وعدد الأماكن') +
+  `<form id="sf" novalidate style="display:grid;gap:18px;max-width:860px">
+    <div class="card"><h3>الحجز</h3><label class="switch"><input type="checkbox" name="open" ${s.open ? 'checked' : ''}><span class="knob"></span>الحجز مفتوح للخدام</label>
+      <p class="small mut" style="margin:8px 0 0">لما تقفله، الخدام مش هيقدروا يسجلوا، وانت كأدمن تقدر تسجل عادي.</p></div>
+    <div class="card"><h3>بيانات المؤتمر</h3><div class="grid">
+      <label class="f full">اسم المؤتمر<input name="title" value="${esc(s.title)}"></label>
+      <label class="f full">التاريخ والمكان <small>(بيظهر في صفحة الدخول)</small><input name="subtitle" value="${esc(s.subtitle)}"></label>
+      <label class="f">رسوم الاشتراك (جنيه)<input name="fee" type="number" min="0" value="${esc(s.fee)}"></label></div></div>
+    <div class="card"><h3>عدد الأماكن لكل منطقة</h3><p class="small mut" style="margin:-6px 0 14px">لما المنطقة تكمل، أي حجز جديد بيروح قائمة الانتظار. اكتب 0 لو مفيش حد أقصى.</p>
+      <div class="grid">${S.regions.map(r => `<label class="f"><span style="display:flex;align-items:center;gap:8px"><span class="dot" style="--c:${RC[r.k]}"></span>${r.n}</span><input name="cap_${r.k}" type="number" min="0" value="${esc(s.caps[r.k] || 0)}"><small>مؤكد حالياً: ${fmt(S.stats.regions[r.k].confirmed)}</small></label>`).join('')}</div></div>
+    <div id="sm"></div>
+    <div><button class="btn pri" id="sSave" type="submit">حفظ الإعدادات</button></div>
+  </form>`;
+  $('#sf').onsubmit = e => {
+    e.preventDefault();
+    const f = e.target, d = formData(f), caps = {};
+    S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
+    busy($('#sSave'), async () => {
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, fee: d.fee, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+    });
+  };
+}
+
+/* ---------------- log ---------------- */
+function vLog(m) {
+  m.innerHTML = head('سجل العمليات', 'كل حجز وتعديل وإلغاء ومين عمله') + `<div class="tools"><div class="search">${ico('search')}<input id="lq" placeholder="بحث في السجل"></div></div><div class="tbl"><table class="stack"><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>#</th><th>التفاصيل</th></tr></thead><tbody id="lb"><tr><td colspan="5" class="empty"><span class="spin"></span></td></tr></tbody></table></div>`;
+  let rows = [];
+  const draw = () => { const q = $('#lq').value.trim().toLowerCase(); const xs = rows.filter(r => !q || Object.values(r).some(v => String(v).toLowerCase().includes(q)));
+    $('#lb').innerHTML = xs.length ? xs.map(r => `<tr><td class="num" style="white-space:nowrap">${esc(r.at)}</td><td>${esc(userName(r.user))}</td><td><b>${esc(r.action)}</b></td><td class="code">${esc(r.target)}</td><td>${esc(r.details)}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">مفيش حاجة</td></tr>'; };
+  $('#lq').oninput = draw;
+  api('log').then(d => { rows = d.log; draw(); }).catch(e => { $('#lb').innerHTML = `<tr><td colspan="5" class="empty">${esc(e.message)}</td></tr>`; });
+}
+
+/* ---------------- account ---------------- */
+function vAccount(m) {
+  const u = S.user;
+  m.innerHTML = head('حسابي') + `<div style="display:grid;gap:18px;max-width:640px">
+    <div class="card"><h3>بياناتي</h3><div class="grid"><div><div class="small mut">الاسم</div><b>${esc(u.name)}</b></div><div><div class="small mut">اسم المستخدم</div><b dir="ltr">${esc(u.username)}</b></div><div><div class="small mut">الصلاحية</div><b>${ROLE[u.role]}</b></div><div><div class="small mut">المنطقة</div><b>${esc(regionName(u.region || 'all'))}</b></div></div></div>
+    <form class="card" id="pf" novalidate><h3>تغيير كلمة السر</h3><div class="grid">
+      <label class="f full">كلمة السر الحالية<input name="old" type="password" dir="ltr" autocomplete="current-password"></label>
+      <label class="f">الجديدة<input name="password" type="password" dir="ltr" autocomplete="new-password"></label>
+      <label class="f">تأكيد الجديدة<input name="again" type="password" dir="ltr" autocomplete="new-password"></label>
+      <div class="full" id="pm"></div><div class="full"><button class="btn pri" id="pS" type="submit">تغيير</button></div></div></form></div>`;
+  $('#pf').onsubmit = e => {
+    e.preventDefault(); const d = formData(e.target);
+    if (d.password !== d.again) { $('#pm').innerHTML = '<div class="msg bad">كلمة السر الجديدة مش متطابقة</div>'; return; }
+    busy($('#pS'), async () => {
+      try { await api('password', { old: d.old, password: d.password }); e.target.reset(); $('#pm').innerHTML = '<div class="msg ok">اتغيرت كلمة السر</div>'; }
+      catch (x) { $('#pm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+    });
+  };
+}
+
+/* ---------------- export ---------------- */
+function exportXlsx() {
+  if (!window.XLSX) { toast('ثانية واحدة… المكتبة لسه بتحمل', 'bad'); return; }
+  const row = b => ({ 'رقم الحجز': Number(b.id), 'الاسم': b.name, 'الموبايل': b.phone, 'الكنيسة': b.church, 'المنطقة': regionName(b.region), 'السن': b.age, 'النوع': b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '', 'المدفوع': b.paid, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'تاريخ التسجيل': b.createdAt, 'ملاحظات': b.notes, 'سبب الإلغاء': b.cancelReason });
+  const all = S.bookings.slice().sort((a, b) => Number(a.id) - Number(b.id));
+  const wb = XLSX.utils.book_new();
+  const add = (name, list) => { const ws = XLSX.utils.json_to_sheet(list.map(row)); ws['!cols'] = [8, 26, 14, 22, 12, 6, 8, 10, 10, 16, 16, 24, 18].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
+  add('الكل', all);
+  S.regions.forEach(r => add(r.n, all.filter(b => b.region === r.k && b.status !== 'cancelled')));
+  add('ملغي', all.filter(b => b.status === 'cancelled'));
+  wb.Workbook = { Views: [{ RTL: true }] };
+  const d = new Date();
+  XLSX.writeFile(wb, `حجوزات ${S.settings.title} ${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.xlsx`);
+}
+
+/* labels for stacked tables on phones */
+new MutationObserver(() => { for (const c of $$('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } })
+  .observe(document.body, { childList: true, subtree: true });
+
+/* ---------------- boot ---------------- */
+if (!LIVE) {
+  $('#demoBar').hidden = false;
+  $('#demoReset').onclick = () => { Demo.reset(); endSession(); toast('رجعت البيانات التجريبية'); };
+}
+if (S.token) start(); else showLogin();
+})();

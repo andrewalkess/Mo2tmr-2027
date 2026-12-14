@@ -1,0 +1,60 @@
+/* ============================================================
+   demo.js — وضع التجربة: بيشغّل النظام كله جوه المتصفح من غير سيرفر
+   (بيشتغل لوحده لو API_URL في config.js فاضي)
+   ============================================================ */
+var Demo = (function () {
+  var KEY = 'confDemo_v1';
+  var db;
+  function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
+  function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
+  function now() { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+  var A = {
+    all: function (t) { return JSON.parse(JSON.stringify(db[t])); },
+    insert: function (t, o) { db[t].push(JSON.parse(JSON.stringify(o))); save(); },
+    update: function (t, k, v, o) { var i = db[t].findIndex(function (x) { return String(x[k]).toLowerCase() === String(v).toLowerCase(); }); if (i < 0) throw { msg: 'مش موجود' }; db[t][i] = JSON.parse(JSON.stringify(o)); save(); },
+    remove: function (t, k, v) { db[t] = db[t].filter(function (x) { return String(x[k]) !== String(v); }); save(); },
+    getSettings: function () { return JSON.parse(JSON.stringify(db.settings)); },
+    setSettings: function (s) { db.settings = JSON.parse(JSON.stringify(s)); save(); },
+    tokenGet: function (t) { return db.tokens[t]; },
+    tokenPut: function (t, u) { db.tokens[t] = u; save(); },
+    tokenRemove: function (t) { delete db.tokens[t]; save(); },
+    hash: hash,
+    uuid: function () { return Math.random().toString(36).slice(2) + Date.now().toString(36); },
+    now: now,
+    lock: function (fn) { return fn(); }
+  };
+  function seed() {
+    db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, fee: 600, caps: { cairo: 300, giza: 200, bahary: 220, qebly: 180 } } };
+    var c = Core(A);
+    c.ensureAdmin('admin', 'admin123');
+    var srv = [['mina', 'مينا عادل', 'cairo'], ['george', 'جورج سمير', 'cairo'], ['marco', 'ماركو نبيل', 'giza'], ['peter', 'بيتر رامي', 'bahary'], ['kirollos', 'كيرلس عماد', 'bahary'], ['abanoub', 'أبانوب فادي', 'qebly']];
+    srv.forEach(function (s) { db.users.push({ username: s[0], name: s[1], role: 'servant', region: s[2], passHash: '', salt: 'x', active: true, createdAt: now() }); db.users[db.users.length - 1].passHash = hash('x123456'); });
+    var first = ['مينا','مارك','بيشوي','كيرلس','أبانوب','جون','ديفيد','مايكل','بولا','فادي','رامي','يوسف','مارينا','مريم','كاترين','ساندرا','نرمين','مونيكا','فيبي','إيريني','دميانة','ماريا'];
+    var last = ['عادل','سمير','نبيل','فايز','رأفت','جرجس','حنا','منير','وجيه','شكري','لمعي','صبحي','عزيز','بشرى'];
+    var churches = { cairo: ['مارجرجس بشبرا','العذراء بالزيتون','مارمرقس بمصر الجديدة'], giza: ['العذراء بفيصل','مارمينا بالهرم'], bahary: ['مارجرجس بطنطا','العذراء بالمنصورة','الملاك بدمنهور'], qebly: ['مارجرجس بأسيوط','العذراء بالمنيا','الأنبا شنودة بسوهاج'] };
+    var by = { cairo: ['mina', 'george'], giza: ['marco'], bahary: ['peter', 'kirollos'], qebly: ['abanoub'] };
+    var id = 1000, rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(7);
+    ['cairo', 'giza', 'bahary', 'qebly'].forEach(function (r, ri) {
+      var n = [34, 21, 26, 17][ri];
+      for (var i = 0; i < n; i++) {
+        var f = first[Math.floor(rnd() * first.length)], fem = first.indexOf(f) >= 12;
+        var paid = [0, 200, 300, 600, 600, 600][Math.floor(rnd() * 6)];
+        var st = rnd() < 0.06 ? 'cancelled' : 'confirmed';
+        db.bookings.push({ id: String(++id), createdAt: '2026-12-' + ('0' + (1 + Math.floor(rnd() * 13))).slice(-2) + ' ' + (10 + Math.floor(rnd() * 10)) + ':' + ('0' + Math.floor(rnd() * 60)).slice(-2),
+          name: f + ' ' + last[Math.floor(rnd() * last.length)] + ' ' + last[Math.floor(rnd() * last.length)],
+          phone: '01' + ['0', '1', '2', '5'][Math.floor(rnd() * 4)] + String(10000000 + Math.floor(rnd() * 89999999)),
+          church: churches[r][Math.floor(rnd() * churches[r].length)], region: r, age: 17 + Math.floor(rnd() * 12), gender: fem ? 'f' : 'm',
+          paid: paid, status: st, notes: '', servant: by[r][Math.floor(rnd() * by[r].length)], updatedAt: '', updatedBy: '', cancelReason: st === 'cancelled' ? 'اعتذر' : '' });
+      }
+    });
+    db.log.push({ at: now(), user: 'admin', action: 'بداية وضع التجربة', target: '', details: 'بيانات تجريبية' });
+    save();
+  }
+  var core = null;
+  function ready() { if (!core) { load(); core = Core(A); } }
+  return {
+    handle: function (req) { ready(); return new Promise(function (res) { setTimeout(function () { res(core.handle(JSON.parse(JSON.stringify(req)))); }, 180); }); },
+    reset: function () { try { localStorage.removeItem(KEY); } catch (e) {} seed(); core = Core(A); }
+  };
+})();
