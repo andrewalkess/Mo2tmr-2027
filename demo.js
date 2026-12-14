@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v3';
+  var KEY = 'confDemo_v4';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
@@ -25,27 +25,27 @@ var Demo = (function () {
     lock: function (fn) { return fn(); }
   };
   function seed() {
-    db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, fee: 0, feeBus: 700, feeSelf: 500, caps: { cairo: 300, giza: 200, bahary: 220, qebly: 180 } } };
+    db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, fee: 0, feeBus: 700, feeSelf: 500, caps: { cairo: 500, bahary: 220, qebly: 180 } } };
     var c = Core(A);
     c.ensureAdmin('admin', 'admin123');
-    var srv = [['mina', 'مينا عادل', 'cairo'], ['george', 'جورج سمير', 'cairo'], ['marco', 'ماركو نبيل', 'giza'], ['peter', 'بيتر رامي', 'bahary'], ['kirollos', 'كيرلس عماد', 'bahary'], ['abanoub', 'أبانوب فادي', 'qebly']];
+    var srv = [['mina', 'مينا عادل', 'cairo'], ['george', 'جورج سمير', 'cairo'], ['marco', 'ماركو نبيل', 'cairo'], ['peter', 'بيتر رامي', 'bahary'], ['kirollos', 'كيرلس عماد', 'bahary'], ['abanoub', 'أبانوب فادي', 'qebly']];
     srv.forEach(function (s) { db.users.push({ username: s[0], name: s[1], role: 'servant', region: s[2], passHash: '', salt: 'x', active: true, createdAt: now() }); db.users[db.users.length - 1].passHash = hash('x123456'); });
     var first = ['مينا','مارك','بيشوي','كيرلس','أبانوب','جون','ديفيد','مايكل','بولا','فادي','رامي','يوسف','مارينا','مريم','كاترين','ساندرا','نرمين','مونيكا','فيبي','إيريني','دميانة','ماريا'];
     var last = ['عادل','سمير','نبيل','فايز','رأفت','جرجس','حنا','منير','وجيه','شكري','لمعي','صبحي','عزيز','بشرى'];
     var churches = { cairo: ['مارجرجس بشبرا','العذراء بالزيتون','مارمرقس بمصر الجديدة'], giza: ['العذراء بفيصل','مارمينا بالهرم'], bahary: ['مارجرجس بطنطا','العذراء بالمنصورة','الملاك بدمنهور'], qebly: ['مارجرجس بأسيوط','العذراء بالمنيا','الأنبا شنودة بسوهاج'] };
-    var by = { cairo: ['mina', 'george'], giza: ['marco'], bahary: ['peter', 'kirollos'], qebly: ['abanoub'] };
+    var by = { cairo: ['mina', 'george', 'marco'], bahary: ['peter', 'kirollos'], qebly: ['abanoub'] };
     var id = 1000, rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(7);
-    ['cairo', 'giza', 'bahary', 'qebly'].forEach(function (r, ri) {
-      var n = [34, 21, 26, 17][ri];
+    ['cairo', 'bahary', 'qebly'].forEach(function (r, ri) {
+      var n = [55, 26, 17][ri];
       for (var i = 0; i < n; i++) {
         var f = first[Math.floor(rnd() * first.length)], fem = first.indexOf(f) >= 12;
         var paid = [0, 200, 300, 600, 600, 600][Math.floor(rnd() * 6)];
-        var st = rnd() < 0.06 ? 'cancelled' : 'confirmed';
+        var st = rnd() < 0.06 ? 'cancelled' : 'confirmed', rf = st === 'cancelled' ? Math.floor(paid / 2) : 0;
         db.bookings.push({ id: String(++id), createdAt: '2026-12-' + ('0' + (1 + Math.floor(rnd() * 13))).slice(-2) + ' ' + (10 + Math.floor(rnd() * 10)) + ':' + ('0' + Math.floor(rnd() * 60)).slice(-2),
           name: f + ' ' + last[Math.floor(rnd() * last.length)] + ' ' + last[Math.floor(rnd() * last.length)],
           phone: '01' + ['0', '1', '2', '5'][Math.floor(rnd() * 4)] + String(10000000 + Math.floor(rnd() * 89999999)),
           church: churches[r][Math.floor(rnd() * churches[r].length)], region: r, age: 17 + Math.floor(rnd() * 12), gender: fem ? 'f' : 'm',
-          paid: paid, bus: rnd() < 0.7 ? 'bus' : 'self', status: st, notes: '', servant: by[r][Math.floor(rnd() * by[r].length)], updatedAt: '', updatedBy: '', cancelReason: st === 'cancelled' ? 'اعتذر' : '' });
+          paid: paid, bus: rnd() < 0.7 ? 'bus' : 'self', status: st, notes: '', servant: by[r][Math.floor(rnd() * by[r].length)], updatedAt: '', updatedBy: '', cancelReason: st === 'cancelled' ? 'اعتذر' : '', refund: rf });
       }
     });
     db.log.push({ at: now(), user: 'admin', action: 'بداية وضع التجربة', target: '', details: 'بيانات تجريبية' });
