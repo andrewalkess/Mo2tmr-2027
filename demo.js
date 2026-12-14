@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v4';
+  var KEY = 'confDemo_v5';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
@@ -34,7 +34,7 @@ var Demo = (function () {
     var last = ['عادل','سمير','نبيل','فايز','رأفت','جرجس','حنا','منير','وجيه','شكري','لمعي','صبحي','عزيز','بشرى'];
     var churches = { cairo: ['مارجرجس بشبرا','العذراء بالزيتون','مارمرقس بمصر الجديدة'], giza: ['العذراء بفيصل','مارمينا بالهرم'], bahary: ['مارجرجس بطنطا','العذراء بالمنصورة','الملاك بدمنهور'], qebly: ['مارجرجس بأسيوط','العذراء بالمنيا','الأنبا شنودة بسوهاج'] };
     var by = { cairo: ['mina', 'george', 'marco'], bahary: ['peter', 'kirollos'], qebly: ['abanoub'] };
-    var id = 1000, rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(7);
+    var id = 0, rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(7);
     ['cairo', 'bahary', 'qebly'].forEach(function (r, ri) {
       var n = [55, 26, 17][ri];
       for (var i = 0; i < n; i++) {

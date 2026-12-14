@@ -9,7 +9,7 @@ var TIMEZONE = 'Africa/Cairo';
 
 var SHEETS = {
   bookings: { name: 'الحجوزات', cols: BOOK_COLS,
-    head: ['رقم الحجز','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع'] },
+    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع'] },
   users: { name: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'] },
   log: { name: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'] },
@@ -88,7 +88,7 @@ var GS = {
   setSettings: function (s) {
     var sh = sheet_('settings'), n = sh.getLastRow();
     if (n > 1) sh.getRange(2, 1, n - 1, 2).clearContent();
-    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['feeBus', s.feeBus], ['feeSelf', s.feeSelf], ['caps', JSON.stringify(s.caps)]];
+    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['feeBus', s.feeBus], ['feeSelf', s.feeSelf], ['serialStart', s.serialStart], ['caps', JSON.stringify(s.caps)]];
     sh.getRange(2, 1, rows.length, 2).setValues(rows);
   },
   tokenGet: function (t) { return CacheService.getScriptCache().get('t_' + t); },

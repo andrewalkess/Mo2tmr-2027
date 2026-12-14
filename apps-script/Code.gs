@@ -15,7 +15,7 @@ var BUS = { bus: 'باص', self: 'من غير باص' };
 var BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund'];
 var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt'];
 var LOG_COLS  = ['at','user','action','target','details'];
-var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, caps: { cairo: 0, bahary: 0, qebly: 0 } };
+var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, caps: { cairo: 0, bahary: 0, qebly: 0 } };
 var WRITE_ACTIONS = { add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
 
 function coreNormPhone(p) {
@@ -37,6 +37,7 @@ function Core(A) {
     if (typeof o.caps === 'string') { try { o.caps = JSON.parse(o.caps); } catch (e) { o.caps = {}; } }
     o.open = (o.open === true || o.open === 'true' || o.open === 'TRUE');
     o.fee = Number(o.fee) || 0;
+    o.serialStart = Math.max(1, Math.round(Number(o.serialStart) || 1));
     o.feeBus = Number(o.feeBus) || o.fee; o.feeSelf = Number(o.feeSelf) || o.fee;
     for (var g in REGION_MERGE) if (o.caps[g]) { o.caps[REGION_MERGE[g]] = (Number(o.caps[REGION_MERGE[g]]) || 0) + (Number(o.caps[g]) || 0); delete o.caps[g]; }
     REGIONS.forEach(function (r) { o.caps[r.k] = Number(o.caps[r.k]) || 0; });
@@ -93,9 +94,10 @@ function Core(A) {
   }
   function dup(list, phone, exceptId) {
     var x = list.filter(function (b) { return b.phone === phone && b.status !== 'cancelled' && b.id !== exceptId; })[0];
-    if (x) err('الرقم ده متسجل قبل كده باسم ' + x.name + ' (حجز #' + x.id + ')');
+    if (x) err('الرقم ده متسجل قبل كده باسم ' + x.name + ' (سيريال ' + x.id + ')');
   }
-  function nextId(list) { var m = 1000; list.forEach(function (b) { var n = Number(b.id); if (n > m) m = n; }); return String(m + 1); }
+  // السيريال: رقم واحد متسلسل لكل الخدام حسب أسبقية الحفظ (بيتحدد جوه القفل فمفيش رقمين زي بعض)
+  function nextId(list) { var m = settings().serialStart - 1; list.forEach(function (b) { var n = Number(b.id); if (n > m) m = n; }); return String(m + 1); }
   function stats(list) {
     var s = { total: 0, confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, due: 0, refund: 0, refundCount: 0, cancelledPaid: 0, bus: 0, self: 0, regions: {} };
     REGIONS.forEach(function (r) { s.regions[r.k] = { confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, due: 0, bus: 0, self: 0 }; });
@@ -247,7 +249,7 @@ function Core(A) {
     settingsSave: function (d, u) {
       needAdmin(u);
       var caps = {}; REGIONS.forEach(function (r) { caps[r.k] = Math.max(0, Math.round(Number(d.caps && d.caps[r.k]) || 0)); });
-      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), caps: caps };
+      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), caps: caps };
       A.setSettings(s); log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
       return { settings: settings() };
     },
@@ -287,7 +289,7 @@ var TIMEZONE = 'Africa/Cairo';
 
 var SHEETS = {
   bookings: { name: 'الحجوزات', cols: BOOK_COLS,
-    head: ['رقم الحجز','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع'] },
+    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع'] },
   users: { name: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'] },
   log: { name: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'] },
@@ -366,7 +368,7 @@ var GS = {
   setSettings: function (s) {
     var sh = sheet_('settings'), n = sh.getLastRow();
     if (n > 1) sh.getRange(2, 1, n - 1, 2).clearContent();
-    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['feeBus', s.feeBus], ['feeSelf', s.feeSelf], ['caps', JSON.stringify(s.caps)]];
+    var rows = [['title', s.title], ['subtitle', s.subtitle], ['open', String(s.open)], ['fee', s.fee], ['feeBus', s.feeBus], ['feeSelf', s.feeSelf], ['serialStart', s.serialStart], ['caps', JSON.stringify(s.caps)]];
     sh.getRange(2, 1, rows.length, 2).setValues(rows);
   },
   tokenGet: function (t) { return CacheService.getScriptCache().get('t_' + t); },

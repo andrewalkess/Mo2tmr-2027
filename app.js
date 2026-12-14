@@ -191,13 +191,13 @@ function vBookings(m) {
   m.innerHTML = head(adm ? 'الحجوزات' : 'حجوزاتي', adm ? '' : 'الشباب اللي انت سجلتهم. لو محتاج تعديل أو إلغاء كلم الأدمن.',
     `<button class="btn" id="rf">${ico('refresh')}تحديث</button>${adm ? `<button class="btn" id="xl">${ico('down')}تنزيل Excel</button>` : ''}<a class="btn pri" href="#add">${ico('plus')}حجز جديد</a>`) +
   `<div class="tools">
-    <div class="search">${ico('search')}<input id="q" placeholder="بحث بالاسم أو الموبايل أو الكنيسة أو رقم الحجز" value="${esc(f.q)}"></div>
+    <div class="search">${ico('search')}<input id="q" placeholder="بحث بالاسم أو الموبايل أو الكنيسة أو السيريالز" value="${esc(f.q)}"></div>
     <select id="fr"><option value="">كل المناطق</option>${S.regions.map(r => `<option value="${r.k}" ${f.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select>
     <select id="fs"><option value="">كل الحالات</option>${Object.entries(ST).map(([k, n]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${n}</option>`).join('')}<option value="refund" ${f.status === 'refund' ? 'selected' : ''}>المرتجعات</option></select>
     <select id="fb"><option value="">باص وغير باص</option>${Object.entries(BUS).map(([k, n]) => `<option value="${k}" ${f.bus === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
     ${adm ? `<select id="fv"><option value="">كل الخدام</option>${S.users.map(u => `<option value="${esc(u.username)}" ${f.servant === u.username ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}
   </div>
-  <div class="tbl"><table class="stack"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>الكنيسة</th><th>المنطقة</th><th>المواصلات</th><th>${adm ? 'المدفوع / السعر' : 'السعر'}</th><th>الحالة</th>${adm ? '<th>سجّله</th><th></th>' : ''}</tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="tbl"><table class="stack"><thead><tr><th>السيريال</th><th>الاسم</th><th>الموبايل</th><th>الكنيسة</th><th>المنطقة</th><th>المواصلات</th><th>${adm ? 'المدفوع / السعر' : 'السعر'}</th><th>الحالة</th>${adm ? '<th>سجّله</th><th></th>' : ''}</tr></thead><tbody id="tb"></tbody></table></div>
   <div class="pager" id="pg"></div>`;
   const draw = () => {
     const q = f.q.trim().toLowerCase();
@@ -234,7 +234,7 @@ function vBookings(m) {
 }
 
 function viewBooking(b) {
-  modal({ title: 'حجز #' + b.id, body: `<div class="meta"><span>اتسجل ${esc(b.createdAt)}</span>${b.updatedAt ? `<span>آخر تعديل ${esc(b.updatedAt)}</span>` : ''}</div>
+  modal({ title: 'سيريال ' + b.id + ' — ' + b.name, body: `<div class="meta"><span>اتسجل ${esc(b.createdAt)}</span>${b.updatedAt ? `<span>آخر تعديل ${esc(b.updatedAt)}</span>` : ''}</div>
     <div class="grid">${[['الاسم', esc(b.name)], ['الموبايل', `<span dir="ltr">${esc(b.phone)}</span>`], ['الكنيسة', esc(b.church)], ['المنطقة', regionTag(b.region)], ['المواصلات', busTag(b.bus)], ['السن', esc(b.age || '—')], ['النوع', b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '—'], ['السعر', fmt(b.price) + ' ج'], ['المدفوع', fmt(b.paid) + ' ج'], ['الحالة', pill(b.status)]].map(([k, v]) => `<div><div class="small mut">${k}</div><b>${v}</b></div>`).join('')}
     ${b.refund ? `<div><div class="small mut">المرتجع</div><b style="color:var(--bad)">${fmt(b.refund)} ج</b></div>` : ''}${b.cancelReason ? `<div class="full"><div class="small mut">سبب الإلغاء</div>${esc(b.cancelReason)}</div>` : ''}${b.notes ? `<div class="full"><div class="small mut">ملاحظات</div>${esc(b.notes)}</div>` : ''}</div>
     <p class="msg" style="margin-bottom:0;margin-top:18px">التعديل والإلغاء للأدمن بس.</p>` });
@@ -271,7 +271,7 @@ function checkForm(d) {
 }
 
 function editBooking(b) {
-  const m = modal({ title: 'تعديل حجز #' + b.id,
+  const m = modal({ title: 'تعديل سيريال ' + b.id,
     body: `<div class="meta"><span>اتسجل ${esc(b.createdAt)} بواسطة ${esc(userName(b.servant))}</span>${b.updatedAt ? `<span>آخر تعديل ${esc(b.updatedAt)} — ${esc(userName(b.updatedBy))}</span>` : ''}</div>
     <form id="ef" class="grid" novalidate>${bookingFields(b, { admin: true })}<div class="full" id="em"></div></form>
     <div class="danger"><div><b>إجراءات الحجز</b><div class="small mut">الإلغاء بيحتفظ بالبيانات، المسح نهائي.</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -294,7 +294,7 @@ function editBooking(b) {
   $('#eRestore', m.el) && ($('#eRestore', m.el).onclick = () => { m.close(); doRestore(b); });
   $('#eDel', m.el).onclick = async () => {
     m.close();
-    if (!await ask('مسح الحجز نهائياً؟', `حجز ${b.name} (#${b.id}) هيتمسح من الشيت ومش هينفع يرجع. لو عايز تحتفظ بالبيانات استخدم "إلغاء الحجز".`, 'امسح نهائياً', 'bad')) return;
+    if (!await ask('مسح الحجز نهائياً؟', `حجز ${b.name} (سيريال ${b.id}) هيتمسح من الشيت ومش هينفع يرجع. لو عايز تحتفظ بالبيانات استخدم "إلغاء الحجز".`, 'امسح نهائياً', 'bad')) return;
     try { await api('remove', { id: b.id }); toast('اتمسح الحجز'); await reload(); } catch (x) { toast(x.message, 'bad'); }
   };
 }
@@ -335,7 +335,7 @@ function vAdd(m) {
   m.innerHTML = head('حجز جديد', lock ? 'بتسجل لمنطقة ' + regionName(lock) : 'سجّل بيانات الشاب وراجعها قبل الحفظ') +
   (closed ? '<div class="msg bad">الحجز مقفول حالياً. كلم الأدمن.</div>' :
   `${!s.open ? '<div class="msg" style="margin-bottom:16px">الحجز مقفول للخدام — انت كأدمن تقدر تسجل عادي.</div>' : ''}
-  <div class="card" style="max-width:860px" id="addCard"><form id="af" class="grid" novalidate>${bookingFields({}, { lockRegion: lock })}<div class="full" id="am"></div>
+  <div class="card" style="max-width:860px" id="addCard"><form id="af" class="grid" novalidate><div class="full msg" style="border-color:var(--pri)">السيريال بيتحدد لوحده بأسبقية الحفظ لكل الخدام، وبيظهرلك بعد ما تحفظ.</div>${bookingFields({}, { lockRegion: lock })}<div class="full" id="am"></div>
   <div class="full" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn pri" id="aSave" type="submit">${ico('plus')}حفظ الحجز</button><button class="btn ghost" type="reset">مسح الخانات</button></div></form></div>`);
   if (closed) return;
   const f = $('#af');
@@ -349,7 +349,8 @@ function vAdd(m) {
         S.lastRegion = b.region; try { localStorage.setItem('confRegion', b.region); } catch (x) {}
         refresh().catch(() => {});
         $('#addCard').innerHTML = `<div class="success"><div class="big">✓</div><h2 style="margin:6px 0">اتسجل ${esc(b.name)}</h2>
-          <p class="mut">رقم الحجز <b style="color:var(--ink);font-size:22px">#${esc(b.id)}</b> · ${regionTag(b.region)} · ${busTag(b.bus)}</p>${b.price ? `<p style="font-size:18px">المطلوب: <b>${fmt(b.price)} ج</b></p>` : ''}
+          <div style="margin:10px auto 6px;display:inline-block;border:2px solid var(--ink);border-radius:14px;padding:8px 26px"><div class="small mut">السيريال</div><div style="font-size:44px;font-weight:800;line-height:1.1">${esc(b.id)}</div></div>
+          <p class="mut">${regionTag(b.region)} · ${busTag(b.bus)}</p>${b.price ? `<p style="font-size:18px">المطلوب: <b>${fmt(b.price)} ج</b></p>` : ''}
           ${b.status === 'waitlist' ? '<p class="msg">المنطقة دي كاملة العدد، فالحجز اتسجل على <b>قائمة الانتظار</b> وهيتأكد لوحده لما يفضى مكان.</p>' : pill('confirmed')}
           <div style="display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap"><button class="btn pri" id="again">${ico('plus')}تسجيل شاب تاني</button><a class="btn" href="#bookings">${adm ? 'الحجوزات' : 'حجوزاتي'}</a></div></div>`;
         $('#again').onclick = () => route(); $('#again').focus();
@@ -433,6 +434,7 @@ function vSettings(m) {
     <div class="card"><h3>بيانات المؤتمر</h3><div class="grid">
       <label class="f full">اسم المؤتمر<input name="title" value="${esc(s.title)}"></label>
       <label class="f full">التاريخ والمكان <small>(بيظهر في صفحة الدخول)</small><input name="subtitle" value="${esc(s.subtitle)}"></label>
+      <label class="f">أول سيريال<small>السيريال بيكمل من هنا لو مفيش حجوزات بأرقام أكبر</small><input name="serialStart" type="number" min="1" inputmode="numeric" value="${esc(s.serialStart)}"></label>
       </div></div>
     <div class="card"><h3>أسعار الاشتراك</h3><p class="small mut" style="margin:-6px 0 14px">الخادم بيختار باص أو لا، والسعر بيتحسب لوحده. تغيير السعر بيطبق على الحجوزات الجديدة بس.</p><div class="grid">
       <label class="f">🚌 بالباص (جنيه)<input name="feeBus" type="number" min="0" inputmode="numeric" value="${esc(s.feeBus)}"></label>
@@ -447,7 +449,7 @@ function vSettings(m) {
     const f = e.target, d = formData(f), caps = {};
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
@@ -486,7 +488,7 @@ function vAccount(m) {
 /* ---------------- export ---------------- */
 function exportXlsx() {
   if (!window.XLSX) { toast('ثانية واحدة… المكتبة لسه بتحمل', 'bad'); return; }
-  const row = b => ({ 'رقم الحجز': Number(b.id), 'الاسم': b.name, 'الموبايل': b.phone, 'الكنيسة': b.church, 'المنطقة': regionName(b.region), 'المواصلات': BUS[b.bus] || '', 'السن': b.age, 'النوع': b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '', 'السعر': b.price, 'المدفوع': b.paid, 'المتبقي': b.status === 'cancelled' ? 0 : Math.max(0, b.price - b.paid), 'المرتجع': b.refund || 0, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'تاريخ التسجيل': b.createdAt, 'ملاحظات': b.notes, 'سبب الإلغاء': b.cancelReason });
+  const row = b => ({ 'السيريال': Number(b.id), 'الاسم': b.name, 'الموبايل': b.phone, 'الكنيسة': b.church, 'المنطقة': regionName(b.region), 'المواصلات': BUS[b.bus] || '', 'السن': b.age, 'النوع': b.gender === 'f' ? 'أنثى' : b.gender === 'm' ? 'ذكر' : '', 'السعر': b.price, 'المدفوع': b.paid, 'المتبقي': b.status === 'cancelled' ? 0 : Math.max(0, b.price - b.paid), 'المرتجع': b.refund || 0, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'تاريخ التسجيل': b.createdAt, 'ملاحظات': b.notes, 'سبب الإلغاء': b.cancelReason });
   const all = S.bookings.slice().sort((a, b) => Number(a.id) - Number(b.id));
   const wb = XLSX.utils.book_new();
   const add = (name, list) => { const ws = XLSX.utils.json_to_sheet(list.map(row)); ws['!cols'] = [8, 26, 14, 22, 12, 12, 6, 8, 10, 10, 10, 10, 10, 16, 16, 24, 18].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
