@@ -8,5 +8,5 @@
    محفوظة في المتصفح بس — عشان تشوف الشكل قبل ما تربطه بالشيت.
 */
 var CONFIG = {
-  API_URL: ''
+  API_URL: 'https://script.google.com/macros/s/AKfycbw8j2Yg3NP_29pnYXtW58xwxQ7RWdNihIUxMcnajXDgW-4RQBTB9UWjgNRABJBiy8hvwg/exec'
 };
