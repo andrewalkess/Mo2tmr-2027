@@ -9,7 +9,7 @@ var TIMEZONE = 'Africa/Cairo';
 
 var SHEETS = {
   bookings: { name: 'الحجوزات', cols: BOOK_COLS,
-    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع'] },
+    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع','وسيلة الدفع'] },
   users: { name: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'] },
   log: { name: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'] },
@@ -18,7 +18,7 @@ var SHEETS = {
 
 var CELL_MAPS = (function () {
   var region = { all: 'كل المناطق' }; REGIONS.forEach(function (r) { region[r.k] = r.n; });
-  return { region: region, bus: BUS, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
+  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
 })();
 
 function toCell_(k, v) {

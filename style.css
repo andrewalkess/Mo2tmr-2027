@@ -170,4 +170,13 @@ tr.is-cancelled td:nth-child(2){text-decoration:line-through}
 .switch input:focus-visible+.knob{outline:3px solid var(--pri);outline-offset:2px}
 .success{text-align:center;padding:28px 10px}
 .success .big{font-size:44px;font-weight:800;color:var(--ok)}
-@media(min-width:641px){.tbl td{white-space:nowrap}}
+.pill.pay-bank{background:light-dark(#eef0f3,#232a34);color:var(--ink)}
+.pill.pay-orange{background:color-mix(in srgb,#ff7900 16%,transparent);color:light-dark(#b35400,#ffa14d)}
+.paygrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.paybox{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;border-top:6px solid var(--ink)}
+.paybox.pay-bank{border-top-color:#5b6270}.paybox.pay-orange{border-top-color:#ff7900}
+.paybox span{font-weight:700;color:var(--mut);font-size:14px}.paybox b{display:block;font-size:30px;font-weight:800;line-height:1.2}.paybox small{color:var(--mut);font-size:13px}
+.bar i.pay-bank{background:#5b6270}.bar i.pay-orange{background:#ff7900}
+td.num{white-space:nowrap}
+td .acts{flex-wrap:nowrap}
+.tbl td:nth-child(2) b{white-space:nowrap}

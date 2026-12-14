@@ -12,7 +12,8 @@ var REGION_MERGE = { giza: 'cairo' };
 var STATUS = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'ملغي' };
 var ROLES = { admin: 'أدمن', servant: 'خادم' };
 var BUS = { bus: 'باص', self: 'من غير باص' };
-var BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund'];
+var PAY = { bank: 'بنك', orange: 'أورنج كاش' };
+var BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund','pay'];
 var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt'];
 var LOG_COLS  = ['at','user','action','target','details'];
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, caps: { cairo: 0, bahary: 0, qebly: 0 } };
@@ -56,6 +57,7 @@ function Core(A) {
       if (!STATUS[b.status]) b.status = 'confirmed';
       if (!BUS[b.bus]) b.bus = '';
       if (REGION_MERGE[b.region]) b.region = REGION_MERGE[b.region];
+      if (!PAY[b.pay]) b.pay = '';
       b.refund = Number(b.refund) || 0;
       b.price = (b.price === '' || b.price == null) ? priceOf(b.bus, st) : (Number(b.price) || 0);
       return b;
@@ -83,13 +85,15 @@ function Core(A) {
       age: (d.age === '' || d.age == null) ? '' : Math.round(Number(d.age)) || '',
       gender: d.gender === 'f' ? 'f' : (d.gender === 'm' ? 'm' : ''),
       paid: Math.max(0, Math.round(Number(d.paid) || 0)), notes: str(d.notes, 500),
-      bus: BUS[d.bus] ? d.bus : ''
+      bus: BUS[d.bus] ? d.bus : '',
+      pay: PAY[d.pay] ? d.pay : ''
     };
     if (b.name.length < 3) err('اكتب اسم الشاب بالكامل');
     if (!/^01[0125]\d{8}$/.test(b.phone)) err('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     if (!b.church) err('اكتب اسم الكنيسة');
     if (!REGIONS.some(function (r) { return r.k === b.region; })) err('اختار المنطقة');
     if (!b.bus) err('اختار المواصلات: باص ولا من غير باص');
+    if (!b.pay) err('اختار وسيلة الدفع: بنك ولا أورنج كاش');
     return b;
   }
   function dup(list, phone, exceptId) {
@@ -99,12 +103,12 @@ function Core(A) {
   // السيريال: رقم واحد متسلسل لكل الخدام حسب أسبقية الحفظ (بيتحدد جوه القفل فمفيش رقمين زي بعض)
   function nextId(list) { var m = settings().serialStart - 1; list.forEach(function (b) { var n = Number(b.id); if (n > m) m = n; }); return String(m + 1); }
   function stats(list) {
-    var s = { total: 0, confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, due: 0, refund: 0, refundCount: 0, cancelledPaid: 0, bus: 0, self: 0, regions: {} };
+    var s = { total: 0, confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, due: 0, refund: 0, refundCount: 0, cancelledPaid: 0, payBank: 0, payOrange: 0, bus: 0, self: 0, regions: {} };
     REGIONS.forEach(function (r) { s.regions[r.k] = { confirmed: 0, waitlist: 0, cancelled: 0, paid: 0, due: 0, bus: 0, self: 0 }; });
     list.forEach(function (b) {
       var r = s.regions[b.region]; s[b.status]++; if (r) r[b.status]++;
       if (b.status === 'cancelled') { s.cancelledPaid += b.paid; s.refund += b.refund; if (b.refund) s.refundCount++; }
-      if (b.status !== 'cancelled') { var dd = Math.max(0, b.price - b.paid); s.total++; s.paid += b.paid; s.due += dd; if (r) { r.paid += b.paid; r.due += dd; } if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } }
+      if (b.status !== 'cancelled') { var dd = Math.max(0, b.price - b.paid); if (b.pay === 'bank') s.payBank += b.paid; if (b.pay === 'orange') s.payOrange += b.paid; s.total++; s.paid += b.paid; s.due += dd; if (r) { r.paid += b.paid; r.due += dd; } if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } }
     });
     return s;
   }
@@ -290,7 +294,7 @@ var TIMEZONE = 'Africa/Cairo';
 
 var SHEETS = {
   bookings: { name: 'الحجوزات', cols: BOOK_COLS,
-    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع'] },
+    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','الكنيسة','المنطقة','السن','النوع','المدفوع','الحالة','ملاحظات','سجّله','آخر تعديل','عدّله','سبب الإلغاء','المواصلات','السعر','المرتجع','وسيلة الدفع'] },
   users: { name: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة'] },
   log: { name: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'] },
@@ -299,7 +303,7 @@ var SHEETS = {
 
 var CELL_MAPS = (function () {
   var region = { all: 'كل المناطق' }; REGIONS.forEach(function (r) { region[r.k] = r.n; });
-  return { region: region, bus: BUS, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
+  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, gender: { m: 'ذكر', f: 'أنثى' }, active: { 'true': 'نعم', 'false': 'لا' } };
 })();
 
 function toCell_(k, v) {
