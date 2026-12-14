@@ -395,11 +395,11 @@ function migrateBookings_(s) {
   }));
 }
 
-/* تاب لكل خادم: بيعرض الناس اللي سجلهم من Confirmed لوحده (معادلة QUERY) */
+/* تاب لكل خادم وأدمن: بيعرض الناس اللي سجلهم من Confirmed لوحده (معادلة QUERY) */
 function servantTab_(u) {
-  if (!u || u.role !== 'servant') return;
+  if (!u || (u.role !== 'servant' && u.role !== 'admin')) return;
   var ss = SpreadsheetApp.getActiveSpreadsheet(), key = "L = '" + String(u.username).replace(/'/g, '') + "'";
-  var name = ('خادم - ' + (u.name || u.username)).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
+  var name = ((u.role === 'admin' ? 'أدمن - ' : 'خادم - ') + (u.name || u.username)).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
   ss.getSheets().forEach(function (sh) { var f = sh.getRange(1, 1).getFormula(); if (f && f.indexOf(key) >= 0) found = sh; });
   if (!found) {
     try { found = ss.insertSheet(name); } catch (e) { found = ss.insertSheet(name + ' (' + u.username + ')'); }
