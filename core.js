@@ -125,7 +125,9 @@ function Core(A) {
     list.forEach(function (b) {
       var r = s.regions[b.region]; s[b.status]++; if (r) r[b.status]++;
       if (b.status === 'cancelled') { s.cancelledPaid += b.paid; s.refund += b.refund; if (b.refund) s.refundCount++; }
-      if (b.status !== 'cancelled') { var dd = Math.max(0, b.price - b.paid); if (b.pay === 'bank') s.payBank += b.paid; if (b.pay === 'orange') s.payOrange += b.paid; s.total++; s.paid += b.paid; s.due += dd; if (r) { r.paid += b.paid; r.due += dd; } if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } }
+      // المحصّل = كل الفلوس اللي اتدفعت حتى في الحجوزات الملغية (المرتجعات بترجع بعدين ومش بتتخصم)
+      if (b.pay === 'bank') s.payBank += b.paid; if (b.pay === 'orange') s.payOrange += b.paid; s.paid += b.paid; if (r) r.paid += b.paid;
+      if (b.status !== 'cancelled') { var dd = Math.max(0, b.price - b.paid); s.total++; s.due += dd; if (r) r.due += dd; if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } }
     });
     return s;
   }

@@ -183,14 +183,14 @@ function vDash(m) {
       <div class="row"><span>${cap ? (cap - x.confirmed > 0 ? 'فاضي ' + fmt(cap - x.confirmed) : 'كامل العدد') : 'مؤكد'}</span><span>${x.waitlist ? fmt(x.waitlist) + ' انتظار · ' : ''}${fmt(x.paid)} ج</span></div><div class="row" style="margin-top:4px"><span>🚌 باص ${fmt(x.bus)}</span><span>من غير باص ${fmt(x.self)}</span></div></div>`;
   }).join('')}</div>
   ${(() => {
-    const act = S.bookings.filter(b => b.status !== 'cancelled');
+    const act = S.bookings; // كل اللي اتحصّل حتى الملغي
     const sum = (k, r) => act.filter(b => b.pay === k && (!r || b.region === r)).reduce((a, b) => a + b.paid, 0);
     const cnt = k => act.filter(b => b.pay === k).length;
     const none = act.filter(b => !b.pay).reduce((a, b) => a + b.paid, 0);
     const total = act.reduce((a, b) => a + b.paid, 0) || 1;
     return `<div class="card" style="margin-bottom:18px"><h3>الفلوس حسب وسيلة الدفع</h3>
     <div class="paygrid">${Object.entries(PAY).map(([k, n]) => `<div class="paybox pay-${k}"><span>${n}</span><b>${fmt(sum(k))} ج</b><small>${fmt(cnt(k))} حجز · ${Math.round(sum(k) / total * 100)}%</small></div>`).join('')}
-    <div class="paybox"><span>الإجمالي</span><b>${fmt(st.paid)} ج</b><small>${none ? `منهم ${fmt(none)} ج من غير وسيلة دفع` : `${fmt(act.length)} حجز`}</small></div></div>
+    <div class="paybox"><span>الإجمالي</span><b>${fmt(st.paid)} ج</b><small>${st.refund ? `مرتجعات ${fmt(st.refund)} ج` : ''}${none ? ` · ${fmt(none)} ج من غير وسيلة دفع` : ''}</small></div></div>
     <div class="bar" style="height:14px;display:flex;margin:16px 0 6px">${Object.keys(PAY).map(k => `<i class="pay-${k}" style="width:${sum(k) / total * 100}%;border-radius:0"></i>`).join('')}</div>
     <div class="tbl" style="margin-top:14px"><table><thead><tr><th>المنطقة</th>${Object.values(PAY).map(n => `<th>${n}</th>`).join('')}<th>الإجمالي</th></tr></thead><tbody>
     ${S.regions.map(r => `<tr><td>${regionTag(r.k)}</td>${Object.keys(PAY).map(k => `<td class="num">${fmt(sum(k, r.k))} ج</td>`).join('')}<td class="num"><b>${fmt(st.regions[r.k].paid)} ج</b></td></tr>`).join('')}
@@ -230,8 +230,8 @@ function vBookings(m) {
       <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.paid)}<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${busTag(b.bus)}${payTag(b.pay)}</div></td><td>${pill(b.status)}${b.refund ? `<div class="small" style="color:var(--bad);margin-top:2px">مرتجع ${fmt(b.refund)} ج</div>` : ''}</td>
       ${adm ? `<td>${esc(userName(b.servant))}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button>${b.status === 'cancelled' ? '<button class="btn sm" data-a="restore">استرجاع</button>' : '<button class="btn sm" data-a="cancel">إلغاء</button>'}</div></td>` : ''}</tr>`).join('')
       : `<tr><td colspan="9" class="empty">${S.bookings.length ? 'مفيش نتايج للبحث ده' : 'لسه مفيش حجوزات'}</td></tr>`;
-    const act = list.filter(b => b.status !== 'cancelled'), paid = act.reduce((a, b) => a + b.paid, 0), tot = act.reduce((a, b) => a + b.price, 0);
-    $('#pg').innerHTML = `<span>${fmt(list.length)} حجز · ${adm ? `${act.length ? `المدفوع ${fmt(paid)} من ${fmt(tot)} ج` : ''}${list.some(b => b.refund) ? ` · المرتجع ${fmt(list.reduce((a, b) => a + (b.refund || 0), 0))} ج` : ''}` : `اتحصّل ${fmt(paid)} ج`}</span>${pages > 1 ? `<div><button class="btn sm" id="pv" ${f.page ? '' : 'disabled'}>السابق</button><span style="align-self:center">صفحة ${fmt(f.page + 1)} من ${fmt(pages)}</span><button class="btn sm" id="nx" ${f.page < pages - 1 ? '' : 'disabled'}>التالي</button></div>` : ''}`;
+    const act = list.filter(b => b.status !== 'cancelled'), paid = list.reduce((a, b) => a + b.paid, 0), tot = act.reduce((a, b) => a + b.price, 0);
+    $('#pg').innerHTML = `<span>${fmt(list.length)} حجز · ${adm ? `${list.length ? `المحصّل ${fmt(paid)} ج` : ''}${list.some(b => b.refund) ? ` · المرتجع ${fmt(list.reduce((a, b) => a + (b.refund || 0), 0))} ج` : ''}` : `اتحصّل ${fmt(paid)} ج`}</span>${pages > 1 ? `<div><button class="btn sm" id="pv" ${f.page ? '' : 'disabled'}>السابق</button><span style="align-self:center">صفحة ${fmt(f.page + 1)} من ${fmt(pages)}</span><button class="btn sm" id="nx" ${f.page < pages - 1 ? '' : 'disabled'}>التالي</button></div>` : ''}`;
     $('#pv') && ($('#pv').onclick = () => { f.page--; draw(); });
     $('#nx') && ($('#nx').onclick = () => { f.page++; draw(); });
   };
@@ -428,7 +428,7 @@ function vAdd(m) {
 
 /* ---------------- users ---------------- */
 function vUsers(m) {
-  const cnt = {}, money = {}; S.bookings.forEach(b => { if (b.status !== 'cancelled') cnt[b.servant] = (cnt[b.servant] || 0) + 1; money[b.servant] = (money[b.servant] || 0) + (b.status !== 'cancelled' ? b.paid : 0); if (b.status !== 'cancelled' && b.pay) { money[b.servant + '|' + b.pay] = (money[b.servant + '|' + b.pay] || 0) + b.paid; } });
+  const cnt = {}, money = {}; S.bookings.forEach(b => { if (b.status !== 'cancelled') cnt[b.servant] = (cnt[b.servant] || 0) + 1; money[b.servant] = (money[b.servant] || 0) + b.paid; if (b.pay) { money[b.servant + '|' + b.pay] = (money[b.servant + '|' + b.pay] || 0) + b.paid; } });
   m.innerHTML = head('المستخدمين', 'الخدام والأدمن اللي بيدخلوا النظام', `<button class="btn pri" id="nu">${ico('plus')}إضافة خادم</button>`) +
   `<div class="tbl"><table class="stack"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>المنطقة</th><th>الحجوزات</th><th>الفلوس اللي حصّلها</th><th>الحالة</th><th></th></tr></thead><tbody>
   ${S.users.map(u => `<tr data-u="${esc(u.username)}"><td>${u.role === 'servant' ? `<a href="#s-${esc(u.username)}" style="color:inherit"><b>${esc(u.name)}</b></a>` : `<b>${esc(u.name)}</b>`}</td><td><span dir="ltr">${esc(u.username)}</span></td><td>${ROLE[u.role]}</td><td>${u.role === 'admin' ? 'كل المناطق' : u.region && u.region !== 'all' ? regionTag(u.region) : '<span style="color:var(--bad)">مش متحددة</span>'}</td><td class="num">${fmt(cnt[u.username] || 0)}</td><td class="num">${fmt(money[u.username] || 0)} ج<div class="small mut">بنك ${fmt(money[u.username + '|bank'] || 0)} · أورنج ${fmt(money[u.username + '|orange'] || 0)}</div></td>
@@ -495,12 +495,11 @@ function credDlg(name, user, pw) {
 
 /* ---------------- servants (admin) ---------------- */
 function servantStats(username) {
-  // الفلوس بتتحسب على كل الحجوزات (حتى الملغية) وبعدين المرتجع بيتخصم → الصافي = اللي فعلاً مع الخادم
+  // الإجمالي = كل اللي الخادم حصّله (حتى الملغي)، والمرتجعات رقم لوحده ومش بتتخصم
   const all = S.bookings.filter(b => b.servant === username), act = all.filter(b => b.status !== 'cancelled');
   const sum = (f, k) => all.filter(f).reduce((a, b) => a + (Number(b[k || 'paid']) || 0), 0);
-  const paid = sum(() => true), refund = sum(() => true, 'refund');
-  return { all, act, n: act.length, paid, refund, net: paid - refund,
-    bank: sum(b => b.pay === 'bank') - sum(b => b.pay === 'bank', 'refund'), orange: sum(b => b.pay === 'orange') - sum(b => b.pay === 'orange', 'refund'),
+  return { all, act, n: act.length, paid: sum(() => true), refund: sum(() => true, 'refund'),
+    bank: sum(b => b.pay === 'bank'), orange: sum(b => b.pay === 'orange'),
     bus: act.filter(b => b.bus === 'bus').length, self: act.filter(b => b.bus === 'self').length, cancelled: all.length - act.length };
 }
 function vServants(m) {
@@ -510,7 +509,7 @@ function vServants(m) {
     <div class="top"><div><h3>${esc(u.name)}</h3><div class="small mut">${u.region && u.region !== 'all' ? esc(regionName(u.region)) : 'من غير منطقة'}${u.active ? '' : ' · موقوف'}</div></div><span class="num">${fmt(x.n)}</span></div>
     <div class="row"><span>🚌 باص ${fmt(x.bus)}</span><span>من غير باص ${fmt(x.self)}</span></div>
     <div class="row"><span>بنك ${fmt(x.bank)} ج</span><span>أورنج ${fmt(x.orange)} ج</span></div>
-    <div class="row" style="color:var(--ink);font-weight:700"><span>الصافي معاه</span><span>${fmt(x.net)} ج</span></div></a>`; }).join('')}</div>`
+    <div class="row" style="color:var(--ink);font-weight:700"><span>الإجمالي</span><span>${fmt(x.paid)} ج</span></div>${x.refund ? `<div class="row" style="color:var(--bad)"><span>مرتجعات</span><span>${fmt(x.refund)} ج</span></div>` : ''}</a>`; }).join('')}</div>`
   : '<div class="card empty">لسه مفيش خدام. ضيفهم من صفحة المستخدمين.</div>');
   $('#rf').onclick = e => reload(e.currentTarget);
 }
@@ -523,10 +522,11 @@ function vServant(m, username) {
     `<a class="btn" href="#servants">← كل الخدام</a><button class="btn" id="rf">${ico('refresh')}تحديث</button><button class="btn" id="xs">${ico('down')}Excel</button>`) +
   `<div class="kpis">
     <div class="card kpi"><span>سجّل</span><b>${fmt(x.n)}</b><small>${x.cancelled ? fmt(x.cancelled) + ' ملغي' : 'شاب'}</small></div>
-    <div class="card kpi"><span>الفلوس اللي معاه</span><b>${fmt(x.net)} ج</b><small>${x.refund ? 'حصّل ' + fmt(x.paid) + ' ورجّع ' + fmt(x.refund) + ' ج' : '&nbsp;'}</small></div>
-    <div class="card kpi"><span>بنك (صافي)</span><b>${fmt(x.bank)} ج</b><small>&nbsp;</small></div>
-    <div class="card kpi"><span>أورنج كاش (صافي)</span><b style="color:#d96500">${fmt(x.orange)} ج</b><small>&nbsp;</small></div>
+    <div class="card kpi"><span>إجمالي اللي حصّله</span><b>${fmt(x.paid)} ج</b><small>&nbsp;</small></div>
+    <div class="card kpi"><span>بنك</span><b>${fmt(x.bank)} ج</b><small>&nbsp;</small></div>
+    <div class="card kpi"><span>أورنج كاش</span><b style="color:#d96500">${fmt(x.orange)} ج</b><small>&nbsp;</small></div>
     <div class="card kpi"><span>المواصلات</span><b>🚌 ${fmt(x.bus)}</b><small>${fmt(x.self)} من غير باص</small></div>
+    <div class="card kpi"><span>المرتجعات</span><b style="color:var(--bad)">${fmt(x.refund)} ج</b><small>${fmt(x.cancelled)} ملغي</small></div>
   </div>
   <div class="tbl"><table class="stack"><thead><tr><th>السيريال</th><th>الاسم</th><th>الموبايل</th><th>الإبراشية</th><th>المدفوع</th><th>الحالة</th><th>اتسجل</th></tr></thead><tbody>
   ${rows.length ? rows.map(b => `<tr data-id="${esc(b.id)}" class="is-${b.status}" style="cursor:pointer"><td class="code">${esc(b.id)}</td><td><b>${esc(b.name)}</b></td><td class="num"><span dir="ltr">${esc(b.phone)}</span></td><td>${esc(b.church)}</td>
