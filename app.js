@@ -757,10 +757,12 @@ function vHousing(m) {
           <div class="hslist">${shown.length ? shown.map(p => `<label class="${HS.sel.has(p.id) ? 'on' : ''}"><input type="checkbox" data-id="${esc(p.id)}" ${HS.sel.has(p.id) ? 'checked' : ''}><span><b>${esc(p.name)}</b><small>${GEN[p.gender] ? (p.gender === 'm' ? '👦 ' : '👧 ') : '⚠️ '}${esc(p.church)} · ${esc(p.id)}</small></span></label>`).join('') : `<div class="empty small">${un.length ? 'مفيش نتايج' : '✓ كله اتسكن'}</div>`}</div></div>
         <div><div class="citabs btabs">${L.buildings.map(b => { let c = 0, n = 0; b.rooms.forEach(r => { c += r.beds; n += (occ[b.id + '|' + r.no] || []).length; }); return `<button data-b="${esc(b.id)}" class="${b.id === HS.bld ? 'on' : ''}">${esc(b.name)}${b.kind ? `<em class="kind k-${b.kind}">${HKIND[b.kind]}</em>` : ''} <span>${fmt(n)}/${fmt(c)}</span></button>`; }).join('')}</div>
           ${L.buildings.some(b => b.kind) ? `<div class="small mut" style="margin-top:6px">السراير الفاضية: 👦 ولاد ${fmt(free('m'))} · 👧 بنات ${fmt(free('f'))}${L.buildings.some(b => !b.kind) ? ' · وفيه مباني من غير نوع' : ''}</div>` : ''}
+          ${B.kind === 's' ? '<div class="msg" style="margin-top:12px">🙏 ده مكان الخدام — الشباب مابيتسكنوش هنا. اكتب أسماء الخدام بإيدك في كل أوضة.</div>' : ''}
+          ${L.buildings.some(b => b.kind === 's') ? '' : '<div class="small mut" style="margin-top:6px">عشان تكتب أسماء الخدام: حدد شقة الخدام «خدام» من «المباني والغرف».</div>'}
           <div class="rooms">${B.rooms.map(r => { const ids = occ[B.id + '|' + r.no] || [], full = ids.length >= r.beds;
-            return `<div class="room ${full ? 'full' : ''} ${HS.sel.size ? 'target' : ''}" data-room="${esc(r.no)}"><div class="rh"><b>أوضة ${esc(r.no)}</b><span class="${full ? '' : 'mut'}">${fmt(ids.length)}/${fmt(r.beds)}</span></div>
+            return `<div class="room ${full ? 'full' : ''} ${HS.sel.size && B.kind !== 's' ? 'target' : ''} ${B.kind === 's' ? 'staffroom' : ''}" data-room="${esc(r.no)}"><div class="rh"><b>أوضة ${esc(r.no)}</b><span class="${full ? '' : 'mut'}">${fmt(ids.length)}/${fmt(r.beds)}</span></div>
               <div class="bar"><i style="width:${Math.min(100, ids.length / r.beds * 100)}%"></i></div>
-              <div class="chipsr">${ids.map(id => `<button class="pchip ${staff[id] ? 'staff' : ''} ${HS.sel.has(id) ? 'on' : ''}" data-id="${esc(id)}" title="${staff[id] ? 'خادم' : esc((ppl[id] || {}).church || '')}">${staff[id] ? '🙏 ' : ''}${esc(nm(id))}</button>`).join('')}${'<i class="slot"></i>'.repeat(Math.max(0, r.beds - ids.length))}${full ? '' : '<button class="addstaff" title="اكتب اسم خادم في الأوضة دي">+ خادم</button>'}</div></div>`; }).join('')}</div></div>
+              <div class="chipsr">${ids.map(id => `<button class="pchip ${staff[id] ? 'staff' : ''} ${HS.sel.has(id) ? 'on' : ''}" data-id="${esc(id)}" title="${staff[id] ? 'خادم' : esc((ppl[id] || {}).church || '')}">${staff[id] ? '🙏 ' : ''}${esc(nm(id))}</button>`).join('')}${'<i class="slot"></i>'.repeat(Math.max(0, r.beds - ids.length))}${full || B.kind !== 's' ? '' : '<button class="addstaff" title="اكتب اسم خادم في الأوضة دي">+ اكتب اسم خادم</button>'}</div></div>`; }).join('')}</div></div>
       </div>`;
     const toggle = id => { HS.sel.has(id) ? HS.sel.delete(id) : HS.sel.add(id); draw(); };
     $('#hsQ').oninput = e => { HS.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = $('#hsQ'); i.focus(); i.setSelectionRange(pos, pos); };
@@ -787,7 +789,8 @@ function vHousing(m) {
       const ad = e.target.closest('.addstaff');
       if (ad) { staffDlg(B, ad.closest('.room').dataset.room, async () => { HS.data = await api('houseData'); draw(); }); return; }
       const rm = e.target.closest('.room'); if (!rm) return;
-      if (!HS.sel.size) { toast('اختار شباب الأول من القايمة أو من الأوض', 'bad'); return; }
+      if (!HS.sel.size) { if (B.kind !== 's') toast('اختار شباب الأول من القايمة أو من الأوض', 'bad'); return; }
+      if (B.kind === 's' && [...HS.sel].some(id => !staff[id])) { toast('ده مكان الخدام — اكتب أسماءهم بزرار «+ اكتب اسم خادم»', 'bad'); return; }
       rm.classList.add('busy');
       (async () => { try { await api('houseAssign', { ids: [...HS.sel], building: HS.bld, room: rm.dataset.room }); HS.sel.clear(); HS.data = await api('houseData'); draw(); } catch (x) { rm.classList.remove('busy'); toast(x.message, 'bad'); } })();
     });
