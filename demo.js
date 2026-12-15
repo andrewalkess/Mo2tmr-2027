@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v18';
+  var KEY = 'confDemo_v19';
   var db, FILES = {};
   try { FILES = JSON.parse(sessionStorage.getItem('confDemoFiles')) || {}; } catch (e) {}
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
@@ -67,9 +67,6 @@ var Demo = (function () {
       ['TLT-0004', 'بيتر سامي', '01144445555', '30306301234567', 'ذكر', 26, 'القاهرة', 'حلوان', 'آداب', 'العذراء حلوان', 'أبونا داود', '01000000004', 'من غير باص (950 جنيه)', 950, 'مرفوض', 'السن 26 سنة']]
       .map(function (x) { return { code: x[0], ts: now(), name: x[1], phone: x[2], nid: x[3], gender: x[4], birth: '', age: x[5], gov: x[6], university: x[7], faculty: x[8], church: x[9], father: x[10], fatherPhone: x[11], facebook: 'https://facebook.com/', idCard: 'https://drive.google.com/', uniCard: '', transport: x[12], fee: x[13], status: x[14], reason: x[15], contacted: false, paidFlag: false, paidAmount: '', notes: '' }; });
     db.requests = [['r1', 'يوسف عادل نصيف', '01277778888', 'bus', 'bank'], ['r2', 'مارينا سمير', '01566667777', 'self', 'orange']].map(function (x) { return { id: x[0], at: now(), servant: 'mina', name: x[1], phone: x[2], church: 'القاهرة', region: 'cairo', bus: x[3], pay: x[4], gender: x[0] === 'r1' ? 'm' : 'f', status: 'pending', bookingId: '', handledAt: '', handledBy: '', note: '' }; });
-    db.housingLayout = { published: false, buildings: [
-      { id: 'b1', name: 'المبنى الكبير', kind: 'm', rooms: [101, 102, 103, 104, 105, 106, 201, 202, 203, 204, 205, 206].map(function (n) { return { no: String(n), beds: n % 2 ? 4 : 6 }; }) },
-      { id: 'b2', name: 'مبنى البنات', kind: 'f', rooms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return { no: String(n), beds: 4 }; }) }, { id: 'b3', name: 'شقة الخدام', kind: 's', rooms: [{ no: '1', beds: 3 }, { no: '2', beds: 3 }] }] };
     db.log.push({ at: now(), user: 'admin', action: 'بداية وضع التجربة', target: '', details: 'بيانات تجريبية' });
     save();
   }

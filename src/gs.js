@@ -403,6 +403,7 @@ var GS = {
   driveUrl: function () { var f = driveRoot_(false); return f ? f.getUrl() : ''; },
   // تخطيط المباني والغرف (Script Properties)
   getHousing: function () { var raw = PropertiesService.getScriptProperties().getProperty('housing'), h = {}; try { h = JSON.parse(raw) || {}; } catch (e) {} HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); return h; },
+  houseNames: function (bl) { HOUSE_NAMES_ = {}; (bl || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); },
   setHousing: function (h) { PropertiesService.getScriptProperties().setProperty('housing', JSON.stringify(h)); HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); },
   // بيكتب التاب كله من الأول (التسكين كله بيتكتب مرة واحدة)
   // عمودين بعد بيانات الحجز في Confirmed: المبنى والأوضة (بيتكتبوا كلهم مرة واحدة)

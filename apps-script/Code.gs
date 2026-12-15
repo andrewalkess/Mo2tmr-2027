@@ -37,6 +37,8 @@ var USER_COLS = ['username','name','role','region','passHash','salt','active','c
 var REQ_COLS = ['id','at','servant','name','phone','church','region','bus','pay','status','bookingId','handledAt','handledBy','note','receipt','idCard','gender'];
 // التسكين: مين في أنهي مبنى وأنهي أوضة
 var HOUSING_COLS = ['id','name','church','building','room','at','by'];
+// المباني الجاهزة (من ملف التسكين) — بتظهر لحد ما الأدمن يحفظ مباني تانية
+var HOUSING_PRESET = [{"id":"adra1","name":"العذراء — الدور الأول","kind":"","rooms":[{"no":"101","beds":6},{"no":"102","beds":6},{"no":"103","beds":6},{"no":"104","beds":6},{"no":"105","beds":6},{"no":"106","beds":6}]},{"id":"adra2","name":"العذراء — الدور الثاني","kind":"","rooms":[{"no":"200","beds":6},{"no":"201","beds":6},{"no":"202","beds":8},{"no":"203","beds":8},{"no":"204","beds":10},{"no":"205","beds":10},{"no":"206","beds":14}]},{"id":"adra3","name":"العذراء — الدور الثالث","kind":"","rooms":[{"no":"300","beds":6},{"no":"301","beds":6},{"no":"302","beds":4},{"no":"303","beds":4},{"no":"304","beds":6},{"no":"305","beds":6},{"no":"306","beds":8},{"no":"307","beds":8},{"no":"308","beds":8},{"no":"309","beds":8},{"no":"310","beds":6},{"no":"311","beds":10},{"no":"312","beds":6},{"no":"313","beds":8},{"no":"314","beds":8},{"no":"315","beds":4},{"no":"316","beds":8},{"no":"317","beds":8},{"no":"318","beds":14},{"no":"319","beds":14},{"no":"320","beds":6},{"no":"321","beds":4},{"no":"322","beds":4},{"no":"323","beds":8},{"no":"324","beds":8}]},{"id":"adra4","name":"العذراء — الدور الرابع","kind":"","rooms":[{"no":"400","beds":6},{"no":"401","beds":6},{"no":"402","beds":4},{"no":"403","beds":4},{"no":"404","beds":6},{"no":"405","beds":6},{"no":"406","beds":8},{"no":"407","beds":8},{"no":"408","beds":8},{"no":"409","beds":8},{"no":"410","beds":6},{"no":"411","beds":10},{"no":"412","beds":6},{"no":"413","beds":8},{"no":"414","beds":8},{"no":"415","beds":4},{"no":"416","beds":8},{"no":"417","beds":8},{"no":"418","beds":14},{"no":"419","beds":14},{"no":"420","beds":6},{"no":"421","beds":4},{"no":"422","beds":4},{"no":"423","beds":8},{"no":"424","beds":8}]},{"id":"anba","name":"الأنبا أنطونيوس","kind":"","rooms":[{"no":"1","beds":6},{"no":"2","beds":6},{"no":"3","beds":6},{"no":"4","beds":6},{"no":"5","beds":6},{"no":"6","beds":8},{"no":"7","beds":6},{"no":"8","beds":6},{"no":"9","beds":6},{"no":"10","beds":6},{"no":"11","beds":6},{"no":"12","beds":6},{"no":"13","beds":8},{"no":"14","beds":6}]},{"id":"khodam","name":"شقة الخدام","kind":"","rooms":[{"no":"1","beds":3},{"no":"2","beds":3},{"no":"3","beds":2},{"no":"4","beds":3},{"no":"5","beds":3}]}];
 var REQ_STATUS = { pending: 'مستني التأكيد', confirmed: 'اتأكد', rejected: 'اترفض' };
 var LOG_COLS  = ['at','user','action','target','details'];
 // تسجيل الـ Online (الشباب بيسجلوا بنفسهم → الأدمن بيأكد بعد الدفع)
@@ -241,7 +243,9 @@ function Core(A) {
   // ---------- التسكين ----------
   function layout() {
     var h = (A.getHousing && A.getHousing()) || {};
-    return { published: !!h.published, buildings: (h.buildings || []).map(function (b) { return { id: String(b.id), name: str(b.name, 60), kind: HOUSE_KIND[b.kind] ? b.kind : '', rooms: (b.rooms || []).map(function (r) { return { no: str(r.no, 20), beds: Math.max(0, Math.round(Number(r.beds) || 0)) }; }) }; }) };
+    var L = { published: !!h.published, buildings: (Array.isArray(h.buildings) ? h.buildings : HOUSING_PRESET).map(function (b) { return { id: String(b.id), name: str(b.name, 60), kind: HOUSE_KIND[b.kind] ? b.kind : '', rooms: (b.rooms || []).map(function (r) { return { no: str(r.no, 20), beds: Math.max(0, Math.round(Number(r.beds) || 0)) }; }) }; }) };
+    if (A.houseNames) A.houseNames(L.buildings);
+    return L;
   }
   function roomKey(b, r) { return b + '|' + r; }
   // التسكينات الحالية (بتتجاهل الحجوزات الملغية والأوض اللي اتشالت)
@@ -1152,6 +1156,7 @@ var GS = {
   driveUrl: function () { var f = driveRoot_(false); return f ? f.getUrl() : ''; },
   // تخطيط المباني والغرف (Script Properties)
   getHousing: function () { var raw = PropertiesService.getScriptProperties().getProperty('housing'), h = {}; try { h = JSON.parse(raw) || {}; } catch (e) {} HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); return h; },
+  houseNames: function (bl) { HOUSE_NAMES_ = {}; (bl || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); },
   setHousing: function (h) { PropertiesService.getScriptProperties().setProperty('housing', JSON.stringify(h)); HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); },
   // بيكتب التاب كله من الأول (التسكين كله بيتكتب مرة واحدة)
   // عمودين بعد بيانات الحجز في Confirmed: المبنى والأوضة (بيتكتبوا كلهم مرة واحدة)
