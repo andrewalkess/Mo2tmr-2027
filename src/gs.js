@@ -14,21 +14,23 @@ var SHEETS = {
     head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','المنطقة','الإبراشية','المواصلات','وسيلة الدفع','السعر','المدفوع','الحالة','سجّله','المرتجع','سبب الإلغاء','آخر تعديل','عدّله'],
     text: ['A:A', 'B:B', 'D:D', 'O:O'] },
   users: { name: 'Users', old: 'المستخدمين', cols: USER_COLS,
-    head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة','تسجيل الحضور','الإبراشيات'],
+    head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة','تسجيل الحضور','الإبراشيات','لينك تسجيل الشباب','كود اللينك'],
     text: ['E:F', 'H:H'] },
   log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] },
+  requests: { name: 'Requests', cols: REQ_COLS, head: ['رقم الطلب','وقت الطلب','الخادم','الاسم','الموبايل','الإبراشية','المنطقة','المواصلات','وسيلة الدفع','الحالة','السيريال','وقت التأكيد/الرفض','بواسطة','سبب الرفض'], text: ['A:A', 'B:B', 'E:E', 'K:L'] },
   online: { name: 'Online', cols: ONLINE_COLS, head: ['كود الحجز (الفورم)','السيريال','وقت التأكيد','أكّده','المدفوع','وسيلة الدفع','الاسم','الموبايل'], text: ['A:A', 'B:B', 'C:C', 'H:H'] }
 };
 var OLD_BOOK_HEAD_MARK = 'السن'; // لو العمود ده موجود يبقى التاب بالترتيب القديم
 
 var CELL_MAPS = (function () {
   var region = { all: 'كل المناطق' }; REGIONS.forEach(function (r) { region[r.k] = r.n; });
-  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, active: { 'true': 'نعم', 'false': 'لا' }, checkin: { 'true': 'نعم', 'false': 'لا' } };
+  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, active: { 'true': 'نعم', 'false': 'لا' }, checkin: { 'true': 'نعم', 'false': 'لا' }, selfLink: { 'true': 'نعم', 'false': 'لا' } };
 })();
 
 function toCell_(k, v, t) {
   if (k === 'phone' && v) return "'" + String(v); // نص عشان الصفر اللي في الأول مايضيعش
   if (Array.isArray(v)) return v.join(' | ');
+  if (k === 'status' && t === 'requests') return REQ_STATUS[v] || v;
   var m = CELL_MAPS[k];
   if (m && m[String(v)] != null) return m[String(v)];
   return v == null ? '' : v;
@@ -36,7 +38,8 @@ function toCell_(k, v, t) {
 function fromCell_(k, v, t) {
   if (v instanceof Date) v = Utilities.formatDate(v, TIMEZONE, 'yyyy-MM-dd HH:mm');
   if (k === 'region' && (v === 'القاهرة' || v === 'الجيزة')) return 'cairo'; // المنطقتين اتدمجوا
-  if (k === 'checkin') return v === true || v === 'نعم' || v === 'true';
+  if (k === 'checkin' || k === 'selfLink') return v === true || v === 'نعم' || v === 'true';
+  if (k === 'status' && t === 'requests') { for (var q in REQ_STATUS) if (REQ_STATUS[q] === v) return q; return v; }
   var m = CELL_MAPS[k];
   if (m) for (var x in m) if (m[x] === v) return k === 'active' ? x === 'true' : x;
   if (k === 'active') return !(v === false || v === 'لا');

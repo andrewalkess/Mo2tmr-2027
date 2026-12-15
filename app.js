@@ -31,6 +31,7 @@ const I = {
   down: '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'
 };
 const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -93,6 +94,7 @@ const cleanPhone = v => {
   if (/^1[0125]/.test(p)) p = '0' + p;
   return p;
 };
+const okPhone = p => /^01[0125]\d{8}$/.test(p);
 const CARRIER = { '010': 'فودافون', '011': 'اتصالات', '012': 'أورنج', '015': 'وي' };
 /* حالة الرقم وهو بيتكتب: {ok, bad, t} */
 const phoneState = p => {
@@ -157,7 +159,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -179,10 +181,10 @@ function views() {
   // مشاهدة فقط: لوحة التحكم والحجوزات (وحسابي عشان يغيّر كلمة السر)
   if (isViewer()) return [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['account', 'حسابي', 'user']];
   return isAdmin()
-    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe'], ['checkin', 'الحضور', 'check'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']]
-    : [['add', 'حجز جديد', 'plus'], ['bookings', 'حجوزاتي', 'list']].concat(S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
+    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe']].concat(S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['checkin', 'الحضور', 'check'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']])
+    : [['add', 'حجز جديد', 'plus']].concat(S.user && S.user.selfLink && S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['bookings', 'حجوزاتي', 'list']], S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
 }
-function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}</a>`).join(''); }
+function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}${k === 'requests' && S.reqPending ? `<em class="badge">${fmt(S.reqPending)}</em>` : ''}</a>`).join(''); }
 function route() {
   if (!S.user) return;
   const vs = views().map(v => v[0]); let v = location.hash.slice(1);
@@ -191,7 +193,7 @@ function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (sv ? 'servants' : v)));
   const m = $('#main'); m.innerHTML = '';
   if (sv) { vServant(m, sv); window.scrollTo(0, 0); return; }
-  ({ online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
+  ({ requests: vRequests, online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -602,7 +604,7 @@ function vUsers(m) {
   m.innerHTML = head('المستخدمين', 'الخدام والأدمن اللي بيدخلوا النظام', `<button class="btn pri" id="nu">${ico('plus')}إضافة خادم</button>`) +
   `<div class="tbl"><table class="stack"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>المنطقة</th><th>الحجوزات</th><th>الفلوس اللي حصّلها</th><th>الحالة</th><th></th></tr></thead><tbody>
   ${S.users.map(u => `<tr data-u="${esc(u.username)}"><td>${u.role === 'servant' ? `<a href="#s-${esc(u.username)}" style="color:inherit"><b>${esc(u.name)}</b></a>` : `<b>${esc(u.name)}</b>`}</td><td><span dir="ltr">${esc(u.username)}</span></td><td>${ROLE[u.role]}</td><td>${u.role !== 'servant' ? 'كل المناطق' : dioCell(u)}</td><td class="num">${fmt(cnt[u.username] || 0)}</td><td class="num">${fmt(money[u.username] || 0)} ج<div class="small mut">بنك ${fmt(money[u.username + '|bank'] || 0)} · أورنج ${fmt(money[u.username + '|orange'] || 0)}</div></td>
-  <td>${u.active ? '<span class="pill confirmed">نشط</span>' : '<span class="pill off">موقوف</span>'}${u.role !== 'admin' && u.checkin ? ' <span class="pill bus">الحضور</span>' : ''}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button><button class="btn sm" data-a="pw">كلمة السر</button></div></td></tr>`).join('')}
+  <td>${u.active ? '<span class="pill confirmed">نشط</span>' : '<span class="pill off">موقوف</span>'}${u.role !== 'admin' && u.checkin ? ' <span class="pill bus">الحضور</span>' : ''}${u.selfLink ? ' <span class="pill pay-orange">لينك</span>' : ''}</td><td><div class="acts"><button class="btn sm" data-a="edit">تعديل</button><button class="btn sm" data-a="pw">كلمة السر</button></div></td></tr>`).join('')}
   </tbody></table></div>`;
   $('#nu').onclick = () => userDlg(null);
   $('tbody', m).addEventListener('click', e => {
@@ -633,6 +635,7 @@ function userDlg(u) {
           ${xs.map(x => `<label><input type="checkbox" name="dio" value="${esc(x)}" data-r="${r.k}" ${cur.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</fieldset>`; }).join('')}</div>
         <div class="small mut" id="dioCount" style="margin-top:6px"></div></div>
       ${self ? '' : `<label class="switch full" id="ciWrap"><input type="checkbox" name="checkin" ${u.checkin ? 'checked' : ''}><span class="knob"></span>يقدر يسجّل الحضور يوم المؤتمر (ركوب الباص / دخول البيت)</label>`}
+      ${self ? '' : `<div class="full" id="slWrap"><label class="switch"><input type="checkbox" name="selfLink" ${u.selfLink ? 'checked' : ''}><span class="knob"></span>لينك تسجيل للشباب (الشاب اللي دفع يسجّل نفسه، والخادم يأكّد)</label>${S.settings.selfReg ? '' : '<div class="small" style="color:var(--warn);margin-top:4px">الخاصية مقفولة للكل دلوقتي — فعّلها من الإعدادات عشان اللينك يشتغل</div>'}</div>`}
       ${isNew || self ? '' : `<label class="switch full"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}><span class="knob"></span>الحساب نشط (لو قفلته مش هيقدر يدخل)</label>`}
       <div class="full" id="um"></div></form>`,
     foot: `<button class="btn pri" id="uSave">${isNew ? 'إضافة' : 'حفظ'}</button><button class="btn" id="uX">رجوع</button>` });
@@ -643,14 +646,14 @@ function userDlg(u) {
   };
   $$('.dall', m.el).forEach(h => h.onchange = () => { $$(`[name=dio][data-r="${h.dataset.r}"]`, m.el).forEach(x => { x.checked = h.checked; }); dioSync(); });
   $$('[name=dio]', m.el).forEach(x => x.onchange = dioSync); dioSync();
-  const roleSel = $('[name=role]', m.el), syncRole = () => { $('#regWrap', m.el).hidden = roleSel.value !== 'servant'; if ($('#ciWrap', m.el)) $('#ciWrap', m.el).hidden = roleSel.value !== 'servant'; };
+  const roleSel = $('[name=role]', m.el), syncRole = () => { $('#regWrap', m.el).hidden = roleSel.value !== 'servant'; if ($('#ciWrap', m.el)) $('#ciWrap', m.el).hidden = roleSel.value !== 'servant'; if ($('#slWrap', m.el)) $('#slWrap', m.el).hidden = roleSel.value !== 'servant'; };
   roleSel.onchange = syncRole; syncRole();
   $('#gp', m.el) && ($('#gp', m.el).onclick = () => { $('[name=password]', m.el).value = randPw(); });
   $('#uSave', m.el).onclick = e => {
     const f = $('#uf', m.el), d = formData(f);
     const dios = $$('[name=dio]:checked', f).map(x => x.value);
     if ((self ? 'admin' : d.role) === 'servant' && !dios.length) { $('#um', m.el).innerHTML = '<div class="msg bad">اختار إبراشية واحدة على الأقل للخادم</div>'; return; }
-    const body = { isNew, username: isNew ? d.username : u.username, name: d.name, role: self ? 'admin' : d.role, region: '', dioceses: dios, password: d.password, active: isNew || self ? true : !!$('[name=active]', f).checked, checkin: self ? true : !!($('[name=checkin]', f) || {}).checked };
+    const body = { isNew, username: isNew ? d.username : u.username, name: d.name, role: self ? 'admin' : d.role, region: '', dioceses: dios, password: d.password, active: isNew || self ? true : !!$('[name=active]', f).checked, checkin: self ? true : !!($('[name=checkin]', f) || {}).checked, selfLink: !self && d.role === 'servant' && !!($('[name=selfLink]', f) || {}).checked };
     busy(e.currentTarget, async () => {
       try {
         await api('userSave', body); m.close(); await reload();
@@ -679,6 +682,172 @@ function credDlg(name, user, pw) {
   $('#wa', m.el).href = 'https://wa.me/?text=' + encodeURIComponent(txt);
   $('#cX', m.el).onclick = m.close;
   $('#cp', m.el).onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); } catch (e) { toast('انسخ النص يدوي', 'bad'); } };
+}
+
+/* ---------------- لينك تسجيل الشباب ---------------- */
+const linkUrl = c => location.origin + location.pathname + '?r=' + c;
+const linkMsg = c => `سجّل في ${S.settings.title} من اللينك ده بعد ما تدفع:\n${linkUrl(c)}`;
+const RQ = { tab: 'pending', q: '', list: [] };
+function vRequests(m) {
+  const adm = isAdmin(), me = S.user;
+  const mine = !adm && me.linkCode;
+  const linksAdm = adm ? S.users.filter(u => u.selfLink) : [];
+  m.innerHTML = head('طلبات اللينك', adm ? 'الشباب اللي سجلوا نفسهم من لينكات الخدام' : 'الشباب اللي سجلوا نفسهم من اللينك بتاعك — أكّد بعد ما تتأكد إن الشاب دفع', `<button class="btn" id="rqRf">${ico('refresh')}تحديث</button>`) +
+  (mine ? `<div class="card linkcard"><div><b>🔗 اللينك بتاعك</b><div class="small mut">ابعته للشباب اللي دفعوا بس. أي حد يسجّل منه بيوصلك هنا تأكّده.</div></div>
+      <div class="linkbox" dir="ltr">${esc(linkUrl(mine))}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="lkCopy">نسخ اللينك</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(linkMsg(mine))}">💬 ابعته واتساب</a><button class="btn" id="lkNew" style="color:var(--bad)">لينك جديد</button></div></div>`
+   : adm ? `<details class="card linkcard"><summary><b>🔗 لينكات الخدام (${fmt(linksAdm.length)})</b></summary>
+      ${linksAdm.length ? linksAdm.map(u => `<div class="lkrow"><b>${esc(u.name)}</b><span class="linkbox" dir="ltr">${esc(linkUrl(u.linkCode))}</span><button class="btn sm" data-copy="${esc(linkUrl(u.linkCode))}">نسخ</button><button class="btn sm" data-reset="${esc(u.username)}" style="color:var(--bad)">جديد</button></div>`).join('')
+        : '<p class="small mut">مفيش خادم متفعّل له اللينك. فعّله من <a href="#users">المستخدمين</a> ← تعديل ← «لينك تسجيل للشباب».</p>'}</details>` : '') +
+  `<div class="citabs" style="grid-template-columns:repeat(3,1fr);margin-top:14px">
+     <button data-t="pending">مستنيين <span id="rqP"></span></button><button data-t="confirmed">اتأكدوا <span id="rqC"></span></button><button data-t="rejected">اترفضوا <span id="rqR"></span></button></div>
+   <div class="tools" style="margin-top:14px"><div class="search">${ico('search')}<input id="rqQ" placeholder="الاسم أو الموبايل" value="${esc(RQ.q)}"></div></div>
+   <div id="rqList"><div class="empty"><span class="spin"></span></div></div>`;
+  const copy = async t => { try { await navigator.clipboard.writeText(t); toast('اتنسخ'); } catch (e) { toast('انسخه يدوي', 'bad'); } };
+  if (mine) {
+    $('#lkCopy').onclick = () => copy(linkUrl(mine));
+    $('#lkNew').onclick = async () => {
+      if (await ask('لينك جديد؟', 'اللينك القديم هيبطل خالص، واللي معاه مش هيقدر يسجّل منه. الطلبات اللي وصلت قبل كده مش هتتأثر.', 'اعمل لينك جديد', 'bad') == null) return;
+      try { const r = await api('linkReset'); S.user.linkCode = r.linkCode; toast('اتعمل لينك جديد — ابعته تاني'); route(); } catch (x) { toast(x.message, 'bad'); }
+    };
+  }
+  m.addEventListener('click', async e => {
+    const c = e.target.closest('[data-copy]'); if (c) return copy(c.dataset.copy);
+    const rs = e.target.closest('[data-reset]'); if (!rs) return;
+    if (await ask('لينك جديد؟', 'اللينك القديم للخادم ده هيبطل.', 'اعمل لينك جديد', 'bad') == null) return;
+    try { await api('linkReset', { username: rs.dataset.reset }); await refresh(); route(); toast('اتعمل لينك جديد'); } catch (x) { toast(x.message, 'bad'); }
+  });
+  const draw = () => {
+    $$('.citabs button', m).forEach(b => b.classList.toggle('on', b.dataset.t === RQ.tab));
+    ['pending', 'confirmed', 'rejected'].forEach((k, i) => { $(['#rqP', '#rqC', '#rqR'][i]).textContent = fmt(RQ.list.filter(r => r.status === k).length); });
+    const q = RQ.q.trim().toLowerCase(), qd = cleanPhone(q);
+    const rows = RQ.list.filter(r => r.status === RQ.tab && (!q || r.name.toLowerCase().includes(q) || (qd && r.phone.includes(qd))));
+    $('#rqList').innerHTML = rows.length ? rows.map(r => `<div class="card onc" data-id="${esc(r.id)}">
+      <div class="top"><div><b style="font-size:18px">${esc(r.name)}</b>
+        <div class="small mut"><span dir="ltr">${esc(r.phone)}</span> · ${esc(r.church)} · ${regionTag(r.region)}</div></div>
+        <div style="text-align:end"><b>${fmt(r.price)} ج</b><div>${busTag(r.bus)} ${payTag(r.pay)}</div></div></div>
+      <div class="small mut" style="margin-top:6px">بعت الطلب ${esc(r.at)}${adm ? ' · لينك ' + esc(r.servantName) : ''}${r.status === 'confirmed' ? ` · <b style="color:var(--ok)">سيريال ${esc(r.bookingId)}</b> — أكّده ${esc(userName(r.handledBy))}` : ''}${r.status === 'rejected' ? ` · رفضه ${esc(userName(r.handledBy))}${r.note ? ': ' + esc(r.note) : ''}` : ''}</div>
+      ${r.dupOf ? `<div class="msg bad" style="margin-top:8px">الرقم ده متسجل في الحجوزات باسم ${esc(r.dupOf.name)} (سيريال ${esc(r.dupOf.id)}) — ارفضه</div>` : ''}
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn sm" href="https://wa.me/2${esc(r.phone)}" target="_blank" rel="noopener">💬 واتساب</a><span style="flex:1"></span>
+        ${r.status !== 'pending' || isViewer() ? '' : `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="ok" ${r.dupOf ? 'disabled' : ''}>✓ دفع — أكّد</button>`}
+      </div></div>`).join('')
+      : `<div class="card empty">${RQ.tab === 'pending' ? 'مفيش طلبات مستنية' : 'مفيش حاجة هنا'}</div>`;
+  };
+  const load = btn => busy(btn, async () => {
+    try { const d = await api('reqList'); RQ.list = d.list; S.reqPending = RQ.list.filter(r => r.status === 'pending').length; buildNav(); $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === 'requests')); draw(); }
+    catch (e) { $('#rqList').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; }
+  });
+  $$('.citabs button', m).forEach(b => b.onclick = () => { RQ.tab = b.dataset.t; draw(); });
+  $('#rqQ').oninput = e => { RQ.q = e.target.value; draw(); };
+  $('#rqRf').onclick = e => load(e.currentTarget);
+  $('#rqList').addEventListener('click', async e => {
+    const a = e.target.closest('button[data-a]'); if (!a) return;
+    const r = RQ.list.find(x => x.id === a.closest('.onc').dataset.id); if (!r) return;
+    if (a.dataset.a === 'rej') {
+      const reason = await ask('رفض طلب ' + r.name, 'الشاب لو سأل عن حالة طلبه هيعرف إنه اترفض والسبب.', 'رفض', 'bad', 'السبب (اختياري) — مثلاً: مادفعش');
+      if (reason == null) return;
+      try { await api('reqReject', { id: r.id, reason: reason.trim() }); toast('اترفض'); load(); } catch (x) { toast(x.message, 'bad'); }
+      return;
+    }
+    confirmReq(r, () => load());
+  });
+  load();
+}
+function confirmReq(r, done) {
+  const md = modal({ title: 'تأكيد ' + r.name, size: 'sm',
+    body: `<p class="mut" style="margin-top:0">اتأكد إن الشاب دفع قبل ما تأكّد. تقدر تصلّح أي حاجة غلط.</p>
+    <form id="rcf" class="grid" novalidate>
+      <label class="f full">الاسم<input name="name" value="${esc(r.name)}"></label>
+      <label class="f full">الموبايل<input name="phone" type="tel" inputmode="tel" dir="ltr" value="${esc(r.phone)}"><span class="phint"></span></label>
+      <div class="full small mut">الإبراشية: <b>${esc(r.church)}</b></div>
+      <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${r.bus === k ? 'checked' : ''}>${n} <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span></label>`).join('')}</div></div>
+      <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}" ${r.pay === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
+      <div class="full" id="rcm"></div></form>`,
+    foot: `<button class="btn pri" id="rcOk">✓ اتدفع — أكّد الحجز</button><button class="btn" id="rcX">رجوع</button>` });
+  wirePhone($('[name=phone]', md.el), $('.phint', md.el));
+  $('#rcX', md.el).onclick = md.close;
+  $('#rcOk', md.el).onclick = e => busy(e.currentTarget, async () => {
+    const d = formData($('#rcf', md.el));
+    try {
+      const x = await api('reqConfirm', { id: r.id, name: d.name, phone: d.phone, bus: d.bus, pay: d.pay }), b = x.booking;
+      md.close(); toast(`✓ اتسجل ${b.name} — سيريال ${b.id}`);
+      if (S.bookings) S.bookings.push(b);
+      done && done(); refresh().catch(() => {});
+    } catch (x) { $('#rcm', md.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+  });
+}
+
+/* صفحة الشاب: بيفتح ?r=CODE ويسجّل نفسه */
+async function showSelfReg(code) {
+  const P = $('#selfreg'); $('#login').hidden = true; $('#app').hidden = true; $('#boot').hidden = true; P.hidden = false;
+  P.innerHTML = '<div class="loading"><span class="spin"></span>جاري التحميل…</div>';
+  let info;
+  try { info = await api('linkInfo', { code }); }
+  catch (e) { P.innerHTML = `<div class="sr"><div class="card sr-card"><h2>اللينك مش شغال</h2><p class="mut">${esc(e.message)}</p></div></div>`; return; }
+  document.title = info.title + ' — التسجيل';
+  const fees = { bus: info.feeBus, self: info.feeSelf }, dl = info.dioceses, one = dl.length === 1 && dl[0].list.length === 1 ? dl[0].list[0] : '';
+  const shell = inner => `<div class="sr"><header class="sr-head"><div class="brand"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i>${esc(info.title)}</div>${info.subtitle ? `<p>${esc(info.subtitle)}</p>` : ''}</header><div class="card sr-card">${inner}</div></div>`;
+  const form = () => {
+    P.innerHTML = shell(info.open ? `
+      <h2>سجّل نفسك</h2><p class="mut" style="margin:4px 0 16px">التسجيل مع <b style="color:var(--ink)">${esc(info.servant)}</b>. <b style="color:var(--bad)">سجّل بعد ما تدفع بس</b> — الخادم هيأكد طلبك بعد ما يتأكد من الدفع ويديك السيريال.</p>
+      <form id="srf" class="grid" novalidate>
+        <label class="f full">اسمك بالكامل<input name="name" autocomplete="name" required placeholder="الاسم الأول واسم الأب والعيلة"></label>
+        <label class="f full">رقم موبايلك<input name="phone" type="tel" inputmode="tel" dir="ltr" maxlength="24" autocomplete="tel" placeholder="01xxxxxxxxx" required><span class="phint"></span></label>
+        ${one ? `<input type="hidden" name="church" value="${esc(one)}"><div class="full small mut">الإبراشية: <b style="color:var(--ink)">${esc(one)}</b></div>`
+          : `<label class="f full">الإبراشية<select name="church" required><option value="">اختار الإبراشية…</option>${dl.map(g => dl.length > 1 ? `<optgroup label="${esc(g.n)}">${g.list.map(c => `<option>${esc(c)}</option>`).join('')}</optgroup>` : g.list.map(c => `<option>${esc(c)}</option>`).join('')).join('')}</select></label>`}
+        <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}">${k === 'bus' ? '🚌 ' : ''}${n}${fees[k] ? ` <span class="mut" style="font-weight:400">— ${fmt(fees[k])} ج</span>` : ''}</label>`).join('')}</div></div>
+        <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">دفعت إزاي؟</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}">${n}</label>`).join('')}</div></div>
+        <div style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div>
+        <div class="full" id="srm"></div>
+        <button class="btn pri full" id="srGo" style="min-height:54px;font-size:18px">ابعت طلب التسجيل</button>
+      </form>
+      <button class="btn ghost" id="srSt" style="margin-top:14px;width:100%">سجّلت قبل كده؟ اعرف حالة طلبك</button>`
+      : `<h2>الحجز مقفول دلوقتي</h2><p class="mut">كلّم ${esc(info.servant)} لو عندك سؤال.</p><button class="btn ghost" id="srSt" style="margin-top:14px;width:100%">سجّلت قبل كده؟ اعرف حالة طلبك</button>`);
+    $('#srSt').onclick = status;
+    const f = $('#srf'); if (!f) return;
+    wirePhone($('[name=phone]', f), $('.phint', f));
+    f.onsubmit = e => {
+      e.preventDefault();
+      const d = formData(f), msg = t => { $('#srm').innerHTML = t ? `<div class="msg bad">${esc(t)}</div>` : ''; };
+      if (!d.name || d.name.trim().split(/\s+/).length < 2) return msg('اكتب اسمك بالكامل');
+      if (!okPhone(cleanPhone(d.phone))) return msg('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
+      if (!d.church) return msg('اختار الإبراشية');
+      if (!d.bus) return msg('اختار المواصلات: باص ولا من غير باص');
+      if (!d.pay) return msg('اختار دفعت إزاي: بنك ولا أورنج كاش');
+      busy($('#srGo'), async () => {
+        try {
+          const r = await api('linkSubmit', Object.assign({ code }, d));
+          P.innerHTML = shell(`<div class="sr-ok">✓</div><h2 style="text-align:center">طلبك وصل</h2>
+            <p style="text-align:center">${esc(info.servant)} هيأكد تسجيلك أول ما يتأكد من الدفع، وهيبعتلك السيريال.</p>
+            <div class="msg" style="margin-top:14px"><b>${esc(d.name.trim())}</b> · <span dir="ltr">${esc(cleanPhone(d.phone))}</span> · ${esc(BUS[d.bus])} · ${fmt(r.price || 0)} ج</div>
+            <button class="btn ghost" id="srSt" style="margin-top:14px;width:100%">اعرف حالة طلبك بعدين من هنا</button>`);
+          $('#srSt').onclick = status;
+        } catch (x) { msg(x.message); }
+      });
+    };
+  };
+  const status = () => {
+    P.innerHTML = shell(`<h2>حالة طلبك</h2><p class="mut" style="margin:4px 0 16px">اكتب الرقم اللي سجلت بيه.</p>
+      <form id="stf" class="grid" novalidate><label class="f full">رقم الموبايل<input name="phone" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"><span class="phint"></span></label>
+      <div class="full" id="stm"></div><button class="btn pri full" id="stGo">اعرف</button></form>
+      <button class="btn ghost" id="srBack" style="margin-top:14px;width:100%">← رجوع للتسجيل</button>`);
+    const f = $('#stf'); wirePhone($('[name=phone]', f), $('.phint', f));
+    $('#srBack').onclick = form;
+    f.onsubmit = e => {
+      e.preventDefault();
+      busy($('#stGo'), async () => {
+        try {
+          const r = await api('linkStatus', { code, phone: formData(f).phone }), box = $('#stm');
+          box.innerHTML = r.status === 'confirmed' ? `<div class="lastok" style="margin:0"><div class="ser"><small>السيريال</small><b>${esc(r.id)}</b></div><div><b style="font-size:18px">✓ انت متسجل يا ${esc(r.name)}</b>${r.waitlist ? '<div style="color:var(--warn);font-weight:700">على قائمة الانتظار</div>' : ''}</div></div>`
+            : r.status === 'pending' ? `<div class="msg">طلبك وصل يا ${esc(r.name)} ومستني تأكيد ${esc(info.servant)} بعد ما يتأكد من الدفع.</div>`
+            : r.status === 'rejected' ? `<div class="msg bad">طلبك اترفض${r.note ? ': ' + esc(r.note) : ''}. كلّم ${esc(info.servant)}.</div>`
+            : `<div class="msg bad">مفيش طلب بالرقم ده. اتأكد من الرقم أو سجّل من الأول.</div>`;
+        } catch (x) { $('#stm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+      });
+    };
+  };
+  form();
 }
 
 /* ---------------- تسجيل الـ Online (فورم طاليتشو) ---------------- */
@@ -925,6 +1094,8 @@ function vSettings(m) {
     <div class="card"><h3>أسعار الاشتراك</h3><p class="small mut" style="margin:-6px 0 14px">الخادم بيختار باص أو لا، والسعر بيتحسب لوحده. تغيير السعر بيطبق على الحجوزات الجديدة بس.</p><div class="grid">
       <label class="f">🚌 بالباص (جنيه)<input name="feeBus" type="number" min="0" inputmode="numeric" value="${esc(s.feeBus)}"></label>
       <label class="f">من غير باص (جنيه)<input name="feeSelf" type="number" min="0" inputmode="numeric" value="${esc(s.feeSelf)}"></label></div></div>
+    <div class="card"><h3>لينك تسجيل الشباب</h3><label class="switch"><input type="checkbox" name="selfReg" ${s.selfReg ? 'checked' : ''}><span class="knob"></span>الخاصية شغالة</label>
+      <p class="small mut" style="margin:8px 0 0">كل خادم انت مفعّل له «لينك تسجيل للشباب» من <a href="#users">المستخدمين</a> بياخد لينك يبعته للشباب. الشاب اللي دفع بيسجّل نفسه، والطلب بيروح للخادم يأكده ويطلعله سيريال. لو قفلتها هنا، كل اللينكات بتقف.</p></div>
     <div class="card"><h3>ربط فورم «طاليتشو» (تسجيل الـ Online)</h3><p class="small mut" style="margin:-6px 0 14px">افتح شيت الفورم (اللي فيه تاب «التسجيلات») وانسخ الرابط من فوق والصقه هنا. الشيت لازم يكون على نفس حساب Google بتاع السيستم.</p>
       <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label></div>
     <div class="card"><h3>الباصات</h3><p class="small mut" style="margin:-6px 0 14px">بيتعمل جدول لكل باص في تاب Bus في الشيت. لو غيّرت العدد أو السعة، اللي ركبوا بيفضلوا متسجلين.</p><div class="grid">
@@ -943,7 +1114,7 @@ function vSettings(m) {
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
     const dioceses = {}; S.regions.forEach(r => { dioceses[r.k] = String(d['dio_' + r.k] || '').split('\n').map(x => x.trim()).filter(Boolean); });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, selfReg: $('[name=selfReg]', f).checked, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
@@ -1005,5 +1176,6 @@ if (!LIVE) {
   $('#demoBar').hidden = false;
   $('#demoReset').onclick = () => { Demo.reset(); endSession(); toast('رجعت البيانات التجريبية'); };
 }
-if (S.token) start(); else showLogin();
+const RCODE = new URLSearchParams(location.search).get('r');
+if (RCODE) showSelfReg(RCODE); else if (S.token) start(); else showLogin();
 })();

@@ -230,3 +230,17 @@ a.srv .row{display:flex;justify-content:space-between;font-size:14px;color:var(-
 .phint{display:block;min-height:18px;margin-top:4px;font-size:13px;font-weight:600;color:var(--mut)}
 .phint.bad{color:var(--bad)}.phint.ok{color:var(--ok)}
 input.bad{border-color:var(--bad)!important}input.good{border-color:var(--ok)!important}
+
+/* لينك تسجيل الشباب */
+.linkcard{display:grid;gap:12px;margin-bottom:6px}
+.linkcard summary{cursor:pointer}
+.linkbox{display:block;font-family:ui-monospace,monospace;font-size:14px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;text-align:left}
+.lkrow{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;margin-top:10px}
+@media(max-width:640px){.lkrow{grid-template-columns:1fr auto auto}.lkrow b{grid-column:1/-1}}
+.sr{min-height:100vh;background:var(--side);padding:0 0 40px}
+.sr-head{color:#fff;padding:28px 20px 70px;text-align:center}
+.sr-head .brand{justify-content:center;font-size:22px;font-weight:800}
+.sr-head p{color:#b8bfca;margin:8px 0 0}
+.sr-card{width:min(520px,calc(100% - 24px));margin:-50px auto 0;position:relative}
+.sr-card h2{font-size:24px}
+.sr-ok{width:72px;height:72px;margin:6px auto 10px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:#fff;font-size:40px;font-weight:800}
