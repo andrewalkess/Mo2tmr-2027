@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v14';
+  var KEY = 'confDemo_v15';
   var db;
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
@@ -33,8 +33,8 @@ var Demo = (function () {
     db = { bookings: [], users: [], log: [], tokens: {}, settings: { title: 'مؤتمر الشباب 2027', subtitle: 'بيت المؤتمرات — 5 إلى 7 فبراير', open: true, formUrl: 'demo', fee: 0, feeBus: 700, feeSelf: 500, caps: { cairo: 500, bahary: 220, qebly: 180 } } };
     var c = Core(A);
     c.ensureAdmin('admin', 'admin123');
-    var srv = [['mina', 'مينا عادل', 'cairo'], ['george', 'جورج سمير', 'cairo'], ['marco', 'ماركو نبيل', 'cairo'], ['peter', 'بيتر رامي', 'bahary'], ['kirollos', 'كيرلس عماد', 'bahary'], ['abanoub', 'أبانوب فادي', 'qebly'], ['samer', 'سامر (مشاهدة)', 'all', 'viewer']];
-    srv.forEach(function (s) { db.users.push({ username: s[0], name: s[1], role: s[3] || 'servant', region: s[2], passHash: '', salt: 'x', active: true, createdAt: now(), checkin: s[0] === 'george' }); db.users[db.users.length - 1].passHash = hash('x123456'); });
+    var srv = [['mina', 'مينا عادل', 'cairo'], ['george', 'جورج سمير', 'cairo'], ['marco', 'ماركو نبيل', 'cairo'], ['peter', 'بيتر رامي', 'bahary'], ['kirollos', 'كيرلس عماد', 'bahary'], ['abanoub', 'أبانوب فادي', 'qebly', 'servant', ['قنا', 'سوهاج و المنشاه و المراغة', 'المنصورة', 'الزقازيق']], ['samer', 'سامر (مشاهدة)', 'all', 'viewer']];
+    srv.forEach(function (s) { db.users.push({ dioceses: s[4] || [], username: s[0], name: s[1], role: s[3] || 'servant', region: s[2], passHash: '', salt: 'x', active: true, createdAt: now(), checkin: s[0] === 'george' }); db.users[db.users.length - 1].passHash = hash('x123456'); });
     var first = ['مينا','مارك','بيشوي','كيرلس','أبانوب','جون','ديفيد','مايكل','بولا','فادي','رامي','يوسف','مارينا','مريم','كاترين','ساندرا','نرمين','مونيكا','فيبي','إيريني','دميانة','ماريا'];
     var last = ['عادل','سمير','نبيل','فايز','رأفت','جرجس','حنا','منير','وجيه','شكري','لمعي','صبحي','عزيز','بشرى'];
     var churches = { cairo: ['مارجرجس بشبرا','العذراء بالزيتون','مارمرقس بمصر الجديدة'], giza: ['العذراء بفيصل','مارمينا بالهرم'], bahary: ['مارجرجس بطنطا','العذراء بالمنصورة','الملاك بدمنهور'], qebly: ['مارجرجس بأسيوط','العذراء بالمنيا','الأنبا شنودة بسوهاج'] };

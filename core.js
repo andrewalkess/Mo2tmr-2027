@@ -27,7 +27,7 @@ var PAY = { bank: 'بنك', orange: 'أورنج كاش' };
 var BOOK_COLS = ['id','createdAt','name','phone','region','church','bus','pay','price','paid','status','servant','refund','cancelReason','updatedAt','updatedBy'];
 // الترتيب القديم (قبل شيل السن والنوع والملاحظات) — بيتستخدم مرة واحدة لنقل البيانات
 var OLD_BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund','pay'];
-var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt','checkin'];
+var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt','checkin','dioceses'];
 var LOG_COLS  = ['at','user','action','target','details'];
 // تسجيل الـ Online (الشباب بيسجلوا بنفسهم → الأدمن بيأكد بعد الدفع)
 // تسجيل الـ Online = ردود فورم «طاليتشو». السيستم بيقرا شيت «التسجيلات» بتاع الفورم، والأدمن بيأكد بعد الدفع.
@@ -53,7 +53,16 @@ function Core(A) {
   function str(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 200); }
   function isActive(u) { return !(u.active === false || u.active === 'false' || u.active === 'FALSE'); }
   function canCheckin(u) { return u.role === 'admin' || (u.role === 'servant' && (u.checkin === true || u.checkin === 'true')); }
-  function pub(u) { return { username: u.username, name: u.name, role: u.role, region: u.region || '', active: isActive(u), createdAt: u.createdAt, checkin: canCheckin(u) }; }
+  // الإبراشيات اللي الخادم يسجّل لها (ممكن من مناطق مختلفة). لو فاضية → كل إبراشيات منطقته (الطريقة القديمة)
+  function userDio(u) { var v = u.dioceses; if (Array.isArray(v)) return v; return String(v || '').split('|').map(function (x) { return x.trim(); }).filter(Boolean); }
+  function allowedDio(u) {
+    if (u.role === 'admin') return null;
+    var s = settings(), own = userDio(u).filter(function (x) { return !!dioRegion(x, s); });
+    if (own.length) return own;
+    return (u.region && u.region !== 'all') ? (s.dioceses[u.region] || []).slice() : [];
+  }
+  function dioRegion(church, s) { s = s || settings(); for (var i = 0; i < REGIONS.length; i++) if ((s.dioceses[REGIONS[i].k] || []).indexOf(church) >= 0) return REGIONS[i].k; return ''; }
+  function pub(u) { return { dioceses: userDio(u), username: u.username, name: u.name, role: u.role, region: u.region || '', active: isActive(u), createdAt: u.createdAt, checkin: canCheckin(u) }; }
 
   var _settings = null; // كاش للطلب الواحد
   function settings() {
@@ -227,11 +236,13 @@ function Core(A) {
       if (u.role === 'viewer') err('حسابك مشاهدة بس — مش مسموحلك تسجّل');
       var s = settings();
       if (!s.open && u.role !== 'admin') err('الحجز مقفول حالياً، كلم الأدمن');
-      var b = clean(d);
-      if (u.role !== 'admin') {
-        if (!u.region || u.region === 'all') err('الأدمن لسه ما حددلكش منطقة — كلمه');
-        if (b.region !== u.region) err('مسموحلك تحجز لمنطقة ' + regionName(u.region) + ' بس');
+      var al = allowedDio(u);
+      if (al) {
+        if (!al.length) err('الأدمن لسه ما حددلكش إبراشيات — كلمه');
+        if (al.indexOf(String(d.church || '')) < 0) err('مسموحلك تسجّل للإبراشيات اللي الأدمن حددهالك بس');
       }
+      if (d.church && dioRegion(d.church)) d.region = dioRegion(d.church); // المنطقة من الإبراشية
+      var b = clean(d);
       return { booking: createBooking(b, u.username, u.role === 'admin' && STATUS[d.status] ? d.status : '', null, u.username) };
     },
 
@@ -243,11 +254,12 @@ function Core(A) {
       var rows = Array.isArray(d.rows) ? d.rows : [];
       if (!rows.length) err('اكتب شاب واحد على الأقل');
       if (rows.length > 40) err('أقصى عدد في المرة الواحدة 40 — قسّمهم');
-      var region = d.region;
-      if (u.role !== 'admin') {
-        if (!u.region || u.region === 'all') err('الأدمن لسه ما حددلكش منطقة — كلمه');
-        region = u.region;
+      var al = allowedDio(u);
+      if (al) {
+        if (!al.length) err('الأدمن لسه ما حددلكش إبراشيات — كلمه');
+        if (al.indexOf(String(d.church || '')) < 0) err('مسموحلك تسجّل للإبراشيات اللي الأدمن حددهالك بس');
       }
+      var region = dioRegion(d.church) || d.region;
       var list = books(), m = s.serialStart - 1, conf = {}, seen = {}, saved = [], failed = [], toInsert = [];
       list.forEach(function (b) { var n = Number(b.id); if (n > m) m = n; if (b.status === 'confirmed') conf[b.region] = (conf[b.region] || 0) + 1; });
       var byPhone = {}; list.forEach(function (b) { if (b.status !== 'cancelled') byPhone[b.phone] = b; });
@@ -328,7 +340,15 @@ function Core(A) {
       needAdmin(u);
       var role = ROLES[d.role] ? d.role : 'servant', region = str(d.region, 20);
       if (region && region !== 'all' && !REGIONS.some(function (r) { return r.k === region; })) err('منطقة غير معروفة');
-      if (role === 'servant' && (!region || region === 'all')) err('اختار منطقة الخادم');
+      var dios = [];
+      if (role === 'servant') {
+        var st = settings(), seenD = {};
+        dios = (Array.isArray(d.dioceses) ? d.dioceses : []).map(function (x) { return str(x, 60); }).filter(function (x) { if (!x || seenD[x] || !dioRegion(x, st)) return false; seenD[x] = 1; return true; });
+        if (!dios.length && region && region !== 'all') dios = (st.dioceses[region] || []).slice();
+        if (!dios.length) err('اختار إبراشية واحدة على الأقل للخادم');
+        var regs = {}; dios.forEach(function (x) { regs[dioRegion(x, st)] = 1; });
+        region = Object.keys(regs).length === 1 ? Object.keys(regs)[0] : 'all';
+      }
       if (role !== 'servant') region = 'all';
       if (role === 'viewer') d.checkin = false;
       if (d.isNew) {
@@ -336,14 +356,14 @@ function Core(A) {
         if (findUser(d.username)) err('اسم المستخدم ده موجود قبل كده');
         if (String(d.password || '').length < 6) err('كلمة السر لازم تكون 6 حروف أو أرقام على الأقل');
         if (!str(d.name)) err('اكتب اسم الخادم');
-        var nu = newUser({ username: d.username, name: d.name, role: role, region: region, password: d.password }); nu.checkin = d.checkin === true;
+        var nu = newUser({ username: d.username, name: d.name, role: role, region: region, password: d.password }); nu.checkin = d.checkin === true; nu.dioceses = dios;
         A.insert('users', nu); if (A.userChanged) A.userChanged(nu); log(u.username, 'إضافة مستخدم', nu.username, nu.name + ' — ' + ROLES[role]);
         return { user: pub(nu) };
       }
       var x = findUser(d.username); if (!x) err('المستخدم مش موجود');
       var active = d.active !== false;
       if (x.username === u.username && (role !== 'admin' || !active)) err('مينفعش تشيل صلاحية الأدمن من نفسك أو توقف حسابك');
-      x.name = str(d.name, 80) || x.name; x.role = role; x.region = region; x.active = active; x.checkin = d.checkin === true;
+      x.name = str(d.name, 80) || x.name; x.role = role; x.region = region; x.active = active; x.checkin = d.checkin === true; x.dioceses = dios;
       A.update('users', 'username', x.username, x); if (A.userChanged) A.userChanged(x); log(u.username, 'تعديل مستخدم', x.username, x.name + ' — ' + ROLES[role] + (active ? '' : ' (موقوف)') + (x.checkin ? ' + الحضور' : ''));
       return { user: pub(x) };
     },
