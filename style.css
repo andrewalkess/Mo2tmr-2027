@@ -225,3 +225,8 @@ a.srv .row{display:flex;justify-content:space-between;font-size:14px;color:var(-
 .diopick fieldset{border:1.5px solid var(--line);border-top:4px solid var(--c);border-radius:10px;padding:6px 10px 8px;margin:0;display:grid;gap:2px}
 .diopick legend{font-weight:800;padding:0 4px}.diopick label{display:flex;gap:8px;align-items:center;font-size:14px;min-height:30px;cursor:pointer}
 .diopick input{width:18px;height:18px;min-height:0}
+
+/* رقم الموبايل: تنظيف + تلميح وهو بيكتب */
+.phint{display:block;min-height:18px;margin-top:4px;font-size:13px;font-weight:600;color:var(--mut)}
+.phint.bad{color:var(--bad)}.phint.ok{color:var(--ok)}
+input.bad{border-color:var(--bad)!important}input.good{border-color:var(--ok)!important}

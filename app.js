@@ -86,6 +86,38 @@ async function busy(btn, fn) {
   try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = t; }
 }
 const formData = f => Object.fromEntries(new FormData(f).entries());
+/* تنظيف رقم الموبايل: أرقام عربي/فارسي، مسافات وشرَط، +20 / 0020 → 01xxxxxxxxx */
+const cleanPhone = v => {
+  let p = String(v == null ? '' : v).replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[۰-۹]/g, x => '۰۱۲۳۴۵۶۷۸۹'.indexOf(x)).replace(/\D/g, '');
+  if (/^0020/.test(p)) p = p.slice(4); else if (/^20(?=1)/.test(p) && p.length > 10) p = p.slice(2);
+  if (/^1[0125]/.test(p)) p = '0' + p;
+  return p;
+};
+const CARRIER = { '010': 'فودافون', '011': 'اتصالات', '012': 'أورنج', '015': 'وي' };
+/* حالة الرقم وهو بيتكتب: {ok, bad, t} */
+const phoneState = p => {
+  if (!p) return { t: '' };
+  if (/^(0|00|002|0020\d{0,2}|2|20\d{0,8}|1)$/.test(p)) return { t: 'كمّل الرقم…' }; // لسه بيكتب +20 أو 0020 أو نسي الصفر
+  if (p[0] !== '0' || (p.length > 1 && p[1] !== '1')) return { bad: 1, t: 'الرقم لازم يبدأ بـ 01' };
+  if (p.length > 2 && !'0125'.includes(p[2])) return { bad: 1, t: 'بعد 01 لازم يبقى 0 أو 1 أو 2 أو 5' };
+  if (p.length > 11) return { bad: 1, t: `الرقم زيادة ${p.length - 11 === 1 ? 'رقم' : (p.length - 11) + ' أرقام'} — لازم 11 رقم بس` };
+  if (p.length < 11) { const n = 11 - p.length; return { t: `فاضل ${n === 1 ? 'رقم واحد' : n === 2 ? 'رقمين' : n + ' أرقام'}` }; }
+  return { ok: 1, t: '✓ رقم ' + CARRIER[p.slice(0, 3)] };
+};
+/* بيكتب الرقم نضيف في الخانة نفسها وهو بيكتب أو بيلزق */
+const wirePhone = (inp, hint, onChange) => {
+  const run = () => {
+    const c = cleanPhone(inp.value);
+    if (c !== inp.value) inp.value = c;
+    const st = phoneState(c);
+    inp.classList.toggle('bad', !!st.bad); inp.classList.toggle('good', !!st.ok);
+    if (hint) { hint.textContent = st.t; hint.className = 'phint' + (st.bad ? ' bad' : st.ok ? ' ok' : ''); }
+    if (onChange) onChange(c, st);
+  };
+  inp.addEventListener('input', run);
+  if (inp.value) run();
+  return run;
+};
 const regionName = k => k === 'all' ? 'كل المناطق' : (S.regions.find(r => r.k === k) || {}).n || k || '—';
 const regionTag = k => `<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span class="dot" style="--c:${RC[k] || 'var(--mut)'}"></span>${esc(regionName(k))}</span>`;
 const pill = st => `<span class="pill ${st}">${ST[st] || st}</span>`;
@@ -277,7 +309,7 @@ function bookingFields(b, opt) {
   b = b || {}; opt = opt || {};
   const lock = opt.lockRegion, fixed = opt.fixed, reg = b.region || lock || S.lastRegion;
   return `<label class="f full">اسم الشاب بالكامل<input name="name" value="${esc(b.name)}" required autocomplete="off"></label>
-  <label class="f full">رقم الموبايل<input name="phone" value="${esc(b.phone)}" inputmode="numeric" maxlength="14" dir="ltr" placeholder="01xxxxxxxxx" required autocomplete="off"></label><div class="full" id="pwarn" hidden></div>
+  <label class="f full">رقم الموبايل<input name="phone" type="tel" value="${esc(b.phone)}" inputmode="tel" maxlength="24" dir="ltr" placeholder="01xxxxxxxxx" required autocomplete="off" enterkeyhint="next"><span class="phint"></span></label><div class="full" id="pwarn" hidden></div>
   ${fixed ? `<input type="hidden" name="region" value="${esc(dioRegionC(b.church))}">` : lock ? `<div hidden><input type="radio" name="region" value="${lock}" checked></div>` : `<div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>`}
   <label class="f full">الإبراشية<select name="church" required data-cur="${esc(b.church)}" ${fixed ? `data-fixed="${esc(JSON.stringify(fixed))}"` : ''}></select></label>
   <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${b.bus === k ? 'checked' : ''}>${k === 'bus' ? '🚌 ' : ''}${n}${priceOf(k) ? ` <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span>` : ''}</label>`).join('')}</div></div>
@@ -314,7 +346,7 @@ function wireDiocese(form) {
 }
 function checkForm(d) {
   if (!d.name || d.name.trim().length < 3) return 'اكتب اسم الشاب بالكامل';
-  const p = String(d.phone || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g, '');
+  const p = cleanPhone(d.phone);
   if (!/^01[0125]\d{8}$/.test(p)) return 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015';
   if (!d.church) return 'اختار الإبراشية';
   if (!d.region) return 'اختار المنطقة';
@@ -332,6 +364,7 @@ function editBooking(b) {
     foot: `<button class="btn pri" id="eSave">حفظ التعديلات</button><button class="btn" id="eClose">رجوع</button>` });
   const f = $('#ef', m.el);
   wireDiocese(f);
+  wirePhone($('[name=phone]', f), $('.phint', f));
   $('[name=status]', f).onchange = e => { $('#crWrap', f).hidden = e.target.value !== 'cancelled'; };
   $$('[name=bus]', f).forEach(r => r.onchange = () => { $('[name=price]', f).value = priceOf(r.value); });
   $('#eClose', m.el).onclick = m.close;
@@ -415,17 +448,15 @@ function vAdd(m) {
   drawRecent();
   // فحص الرقم أول ما يكمل 11 رقم
   let lastChecked = '';
-  const checkPhone = async () => {
-    const p = phoneIn.value.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g, '');
+  const checkPhone = async p => {
     const w = $('#pwarn');
-    if (p.length < 11) { w.hidden = true; lastChecked = ''; return; }
-    if (!/^01[0125]\d{8}$/.test(p)) { w.hidden = false; w.innerHTML = '<div class="msg bad">الرقم شكله غلط — لازم يبدأ بـ 010 أو 011 أو 012 أو 015</div>'; return; }
+    if (!/^01[0125]\d{8}$/.test(p)) { w.hidden = true; lastChecked = ''; return; }
     if (p === lastChecked) return; lastChecked = p;
     try { const r = await api('checkPhone', { phone: p }); if (lastChecked !== p) return;
-      w.hidden = !r.exists; if (r.exists) w.innerHTML = `<div class="msg bad">الرقم ده متسجل قبل كده باسم <b>${esc(r.name)}</b> (سيريال ${esc(r.id)})</div>`;
+      w.hidden = !r.exists; if (r.exists) { w.innerHTML = `<div class="msg bad">الرقم ده متسجل قبل كده باسم <b>${esc(r.name)}</b> (سيريال ${esc(r.id)})</div>`; phoneIn.classList.remove('good'); phoneIn.classList.add('bad'); }
     } catch (e) {}
   };
-  phoneIn.addEventListener('input', checkPhone);
+  const phoneRun = wirePhone(phoneIn, $('.phint', f), checkPhone);
   nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); phoneIn.focus(); } });
   f.onsubmit = e => {
     e.preventDefault();
@@ -438,7 +469,7 @@ function vAdd(m) {
         try { localStorage.setItem('confRegion', b.region); localStorage.setItem('confSticky', JSON.stringify({ region: b.region, church: b.church, bus: b.bus, pay: b.pay })); } catch (x) {}
         S.bookings.push(b); drawRecent();
         $('#am').innerHTML = ''; $('#pwarn').hidden = true; lastChecked = '';
-        nameIn.value = ''; phoneIn.value = '';
+        nameIn.value = ''; phoneIn.value = ''; phoneRun();
         const L = $('#last'); L.hidden = false;
         L.innerHTML = `<div class="lastok"><div class="ser"><small>السيريال</small><b>${esc(b.id)}</b></div><div><b style="font-size:18px">✓ اتسجل ${esc(b.name)}</b><div class="mut">${esc(b.church)} · ${fmt(b.paid)} ج ${busTag(b.bus)} ${payTag(b.pay)}</div>${b.status === 'waitlist' ? '<div style="color:var(--warn);font-weight:700">على قائمة الانتظار — المنطقة كاملة</div>' : ''}</div></div>`;
         nameIn.focus();
@@ -478,7 +509,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
     d = d || {};
     const tr = document.createElement('tr');
     tr.innerHTML = `<td class="code gi"></td><td><input class="gn" value="${esc(d.name || '')}" autocomplete="off" placeholder="الاسم بالكامل"></td>
-      <td><input class="gp" value="${esc(d.phone || '')}" inputmode="numeric" maxlength="14" dir="ltr" autocomplete="off" placeholder="01xxxxxxxxx"></td>
+      <td><input class="gp" type="tel" value="${esc(d.phone || '')}" inputmode="tel" maxlength="24" dir="ltr" autocomplete="off" placeholder="01xxxxxxxxx" title=""></td>
       <td><select class="gb">${opt(BUS, d.bus)}</select></td><td><select class="gy">${opt(PAY, d.pay)}</select></td>
       <td><button type="button" class="x" title="شيل الصف">×</button></td>`;
     tb.appendChild(tr); renum(); calc();
@@ -487,15 +518,21 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
   };
   const realRows = () => $$('tr', tb).filter(t => !t.classList.contains('gerr'));
   const renum = () => realRows().forEach((tr, i) => { $('.gi', tr).textContent = i + 1; });
-  const normP = v => String(v || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g, '');
+  const normP = cleanPhone;
   const rowsData = () => realRows().map(tr => ({ tr, name: $('.gn', tr).value.trim(), phone: normP($('.gp', tr).value), bus: $('.gb', tr).value, pay: $('.gy', tr).value }));
   const calc = () => {
     const d = formData(gf), rs = rowsData().filter(r => r.name || r.phone), cnt = {};
     rs.forEach(r => { if (r.phone) cnt[r.phone] = (cnt[r.phone] || 0) + 1; });
     let tot = 0;
     rowsData().forEach(r => {
-      const bad = r.phone && (!/^01[0125]\d{8}$/.test(r.phone) || cnt[r.phone] > 1);
-      $('.gp', r.tr).classList.toggle('bad', !!bad);
+      const st = phoneState(r.phone), inp = $('.gp', r.tr);
+      if (inp.value !== r.phone) inp.value = r.phone;
+      const done = r.phone.length >= 11 || document.activeElement !== inp;
+      const bad = r.phone && ((st.bad || (done && !st.ok)) || cnt[r.phone] > 1);
+      inp.classList.toggle('bad', !!bad); inp.classList.toggle('good', !!st.ok && !bad); inp.title = st.t || '';
+      const fe = r.tr.dataset.err || '', fmtErr = /^(الرقم لازم|بعد 01|الرقم زيادة|الرقم ناقص)/.test(fe);
+      const want = r.phone && done && !st.ok ? (st.bad ? st.t : 'الرقم ناقص — لازم 11 رقم') : (st.bad ? st.t : '');
+      if (want && cnt[r.phone] <= 1) setErr(r.tr, want); else if (fmtErr) setErr(r.tr, '');
       if (r.name || r.phone) tot += priceOf(r.bus || d.bus) || 0;
       if (cnt[r.phone] > 1) setErr(r.tr, 'الرقم متكرر في نفس المجموعة'); else if (r.tr.dataset.err === 'الرقم متكرر في نفس المجموعة') setErr(r.tr, '');
     });

@@ -42,7 +42,8 @@ var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: t
 var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
 
 function coreNormPhone(p) {
-  p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\D/g, '');
+  p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/\D/g, '');
+  if (/^00201\d{9}$/.test(p)) p = p.slice(4);
   if (/^201\d{9}$/.test(p)) p = '0' + p.slice(2);
   if (/^1\d{9}$/.test(p)) p = '0' + p;
   return p;
