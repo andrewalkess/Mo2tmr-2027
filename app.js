@@ -699,6 +699,7 @@ function credDlg(name, user, pw) {
 /* ---------------- التسكين ---------------- */
 const HS = { sel: new Set(), q: '', dio: '', gen: '', bld: '', data: null };
 const roomsLink = () => location.origin + location.pathname + '?room';
+const findLink = c => location.origin + location.pathname + '?find=' + c;
 // «101-110: 4» ↔ قايمة أوض
 const parseRooms = txt => {
   const out = [], errs = [];
@@ -738,9 +739,12 @@ function vHousing(m) {
       <div class="kpis" style="margin-bottom:14px">
         <div class="card kpi"><span>السراير</span><b>${fmt(beds)}</b></div><div class="card kpi"><span>متسكنين</span><b style="color:var(--ok)">${fmt(D.placed.length)}</b></div>
         <div class="card kpi"><span>لسه</span><b style="color:${un.length ? 'var(--warn)' : 'inherit'}">${fmt(un.length)}</b></div><div class="card kpi"><span>سراير فاضية</span><b>${fmt(beds - D.placed.length)}</b></div></div>
-      <div class="card pubcard"><label class="switch"><input type="checkbox" id="hsPub" ${L.published ? 'checked' : ''}><span class="knob"></span><b>الشباب يقدروا يعرفوا تسكينهم بالسيريال</b></label>
-        <div class="small mut">${L.published ? 'شغال — ابعت اللينك للشباب:' : 'مقفول — شغّله لما تخلّص التسكين.'}</div>
-        ${L.published ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="linkbox" dir="ltr" style="flex:1;min-width:200px">${esc(roomsLink())}</span><button class="btn sm" id="hsCp">نسخ</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('اعرف تسكينك في ' + S.settings.title + ' — اكتب رقم السيريال بتاعك هنا:\n' + roomsLink())}">💬 واتساب</a></div>` : ''}</div>
+      <div class="card pubcard">
+        <div><b>🔎 لينك الشباب: اعرف السيريال والتسكين</b><div class="small mut">لينك واحد لكل الشباب — كل واحد يكتب رقم موبايله أو اسمه ويعرف السيريال بتاعه${L.published ? ' وأوضته' : ''}.</div></div>
+        ${L.lookupCode ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="linkbox" dir="ltr" style="flex:1;min-width:200px">${esc(findLink(L.lookupCode))}</span><button class="btn sm pri" id="hsCp">نسخ</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('اعرف السيريال' + (L.published ? ' والتسكين' : '') + ' بتاعك في ' + S.settings.title + ' — اكتب رقم موبايلك أو اسمك هنا:\n' + findLink(L.lookupCode))}">💬 واتساب</a><button class="btn sm" id="hsLkNew">لينك جديد</button><button class="btn sm" id="hsLkOff" style="color:var(--bad)">وقف اللينك</button></div>`
+          : `<div><button class="btn pri" id="hsLkNew">${ico('link')}اعمل اللينك</button></div>`}
+        <label class="switch" style="margin-top:4px"><input type="checkbox" id="hsPub" ${L.published ? 'checked' : ''}><span class="knob"></span><b>أظهر التسكين للشباب</b></label>
+        <div class="small mut">${L.published ? 'شغال — الشاب بيشوف المبنى والأوضة جنب السيريال.' : 'مقفول — اللينك بيطلّع السيريال بس. شغّله لما تخلّص التسكين.'}</div></div>
       <div class="selbar" ${HS.sel.size ? '' : 'hidden'}><b>مختار ${fmt(HS.sel.size)}</b><span class="mut small">دوس على أوضة عشان تسكّنهم فيها</span><span style="flex:1"></span><button class="btn sm" data-g="m">👦 خليهم ذكر</button><button class="btn sm" data-g="f">👧 خليهم أنثى</button>${selAssigned ? `<button class="btn sm" id="hsUn" style="color:var(--bad)">شيل ${fmt(selAssigned)} من أوضهم</button>` : ''}<button class="btn sm" id="hsClr">إلغاء الاختيار</button></div>
       <div class="hsgrid">
         <div class="card hsun"><h3>مش متسكنين <span class="mut">(${fmt(un.length)})</span></h3>
@@ -765,8 +769,16 @@ function vHousing(m) {
     $('#hsAll') && ($('#hsAll').onclick = () => { shown.forEach(p => HS.sel.add(p.id)); draw(); });
     $('#hsClr').onclick = () => { HS.sel.clear(); draw(); };
     $('#hsUn') && ($('#hsUn').onclick = e => busy(e.currentTarget, async () => { try { await api('houseUnassign', { ids: [...HS.sel].filter(id => at[id]) }); HS.sel.clear(); HS.data = await api('houseData'); draw(); } catch (x) { toast(x.message, 'bad'); } }));
-    $('#hsCp') && ($('#hsCp').onclick = async () => { try { await navigator.clipboard.writeText(roomsLink()); toast('اتنسخ'); } catch (e) { toast('انسخه يدوي', 'bad'); } });
-    $('#hsPub').onchange = async e => { try { await api('housePublish', { on: e.target.checked }); HS.data.layout.published = e.target.checked; draw(); toast(e.target.checked ? 'الشباب يقدروا يشوفوا تسكينهم دلوقتي' : 'اتقفل'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
+    $('#hsCp') && ($('#hsCp').onclick = async () => { try { await navigator.clipboard.writeText(findLink(L.lookupCode)); toast('اتنسخ'); } catch (e) { toast('انسخه يدوي', 'bad'); } });
+    $('#hsLkNew').onclick = async e => {
+      if (L.lookupCode && await ask('لينك جديد؟', 'اللينك القديم هيبطل، ولازم تبعت الجديد للشباب تاني.', 'اعمل لينك جديد', 'bad') == null) return;
+      busy(e.currentTarget, async () => { try { const r = await api('houseLink', {}); HS.data.layout.lookupCode = r.lookupCode; draw(); toast('اتعمل اللينك — ابعته للشباب'); } catch (x) { toast(x.message, 'bad'); } });
+    };
+    $('#hsLkOff') && ($('#hsLkOff').onclick = async e => {
+      if (await ask('وقف اللينك؟', 'اللي معاه اللينك مش هيقدر يدوّر بيه. تقدر تعمل لينك جديد بعدين.', 'وقف', 'bad') == null) return;
+      try { await api('houseLink', { off: true }); HS.data.layout.lookupCode = ''; draw(); toast('اللينك وقف'); } catch (x) { toast(x.message, 'bad'); }
+    });
+    $('#hsPub').onchange = async e => { try { await api('housePublish', { on: e.target.checked }); HS.data.layout.published = e.target.checked; draw(); toast(e.target.checked ? 'الشباب يقدروا يشوفوا أوضهم دلوقتي' : 'التسكين اتخفى'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
     $$('.hslist input', m).forEach(c => c.onchange = () => toggle(c.dataset.id));
     $$('.citabs button[data-b]', m).forEach(b => b.onclick = () => { HS.bld = b.dataset.b; draw(); });
     $('.rooms', m).addEventListener('click', e => {
@@ -851,6 +863,37 @@ function layoutDlg(L, done) {
     const out = [];
     for (const b of bl) { const p = parseRooms(b.txt); if (p.errs.length) { toast(`${b.name}: سطر مش مفهوم «${p.errs[0]}»`, 'bad'); return; } if (!p.rooms.length) { toast(`${b.name}: مفيش أوض`, 'bad'); return; } out.push({ id: b.id, name: b.name.trim(), kind: b.kind || '', rooms: p.rooms }); }
     busy(e.currentTarget, async () => { try { await api('houseLayout', { buildings: out }); md.close(); toast('اتحفظ'); done && done(); } catch (x) { toast(x.message, 'bad'); } });
+  };
+}
+/* صفحة لينك الشباب: ?find=CODE → بحث بالموبايل أو الاسم → السيريال والتسكين */
+async function showFind(code) {
+  const P = $('#selfreg'); $('#login').hidden = true; $('#app').hidden = true; $('#boot').hidden = true; P.hidden = false;
+  P.innerHTML = '<div class="loading"><span class="spin"></span>جاري التحميل…</div>';
+  let info;
+  try { info = await api('findMe', { code }); }
+  catch (e) { P.innerHTML = `<div class="sr"><div class="card sr-card" style="margin-top:40px"><h2>اللينك مش شغال</h2><p class="mut">${esc(e.message)}</p></div></div>`; return; }
+  document.title = info.title + ' — اعرف السيريال';
+  P.innerHTML = `<div class="sr"><header class="sr-head"><div class="brand"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i>${esc(info.title)}</div>${info.subtitle ? `<p>${esc(info.subtitle)}</p>` : ''}</header><div class="card sr-card">
+    <h2>اعرف السيريال${info.published ? ' والتسكين' : ''} بتاعك</h2>
+    <form id="fmf" class="grid" novalidate style="margin-top:12px"><label class="f full">رقم موبايلك أو اسمك<input name="q" autocomplete="off" placeholder="01xxxxxxxxx أو الاسم الأول واسم الأب" style="font-size:18px"></label>
+    <button class="btn pri full" id="fmGo" style="min-height:52px;font-size:18px">ابحث</button></form><div id="fmr" style="margin-top:16px"></div></div></div>`;
+  const f = $('#fmf'); $('[name=q]', f).focus();
+  f.onsubmit = e => {
+    e.preventDefault();
+    const q = formData(f).q.trim(), box = $('#fmr');
+    if (!q) return;
+    busy($('#fmGo'), async () => {
+      try {
+        const r = await api('findMe', { code, q });
+        if (r.many) { box.innerHTML = `<div class="msg">فيه ${fmt(r.many)} أسماء شبه كده — اكتب اسمك بالكامل، أو ابحث برقم موبايلك.</div>`; return; }
+        const rs = r.results || [];
+        box.innerHTML = !rs.length ? `<div class="msg bad">مالقيناش حجز ${/\d{6}/.test(cleanPhone(q)) ? 'بالرقم ده' : 'بالاسم ده'}. جرّب ${/\d{6}/.test(cleanPhone(q)) ? 'اسمك' : 'رقم موبايلك'}، ولو لسه مش لاقي كلّم الخادم بتاعك.</div>`
+          : rs.map(x => `<div class="roomres" style="margin-bottom:10px"><div><b style="font-size:18px">${esc(x.name)}</b><div class="small mut">${esc(x.church)} · <bdi dir="ltr">${esc(x.phone)}</bdi></div></div>
+            <div class="rr" style="margin-top:10px"><small>السيريال</small><b style="font-size:48px">${esc(x.id)}</b></div>
+            ${x.waitlist ? '<div style="color:var(--warn);font-weight:700">على قائمة الانتظار</div>' : ''}
+            ${x.room ? `<div class="rb" style="font-size:20px">${esc(x.building)} — أوضة ${esc(x.room)}</div>` : r.published && !x.waitlist ? '<div class="small mut" style="margin-top:6px">لسه ماتسكنتش — اسأل الخادم بتاعك</div>' : ''}</div>`).join('');
+      } catch (x) { box.innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+    });
   };
 }
 /* صفحة الشاب: ?room → يكتب السيريال ويعرف المبنى والأوضة */
@@ -1427,5 +1470,6 @@ if (!LIVE) {
   $('#demoReset').onclick = () => { Demo.reset(); endSession(); toast('رجعت البيانات التجريبية'); };
 }
 const RCODE = new URLSearchParams(location.search).get('r');
-if (RCODE) showSelfReg(RCODE); else if (new URLSearchParams(location.search).has('room')) showRoomLookup(); else if (S.token) start(); else showLogin();
+const FCODE = new URLSearchParams(location.search).get('find');
+if (RCODE) showSelfReg(RCODE); else if (FCODE) showFind(FCODE); else if (new URLSearchParams(location.search).has('room')) showRoomLookup(); else if (S.token) start(); else showLogin();
 })();
