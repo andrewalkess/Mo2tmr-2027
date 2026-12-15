@@ -104,6 +104,58 @@ const phoneState = p => {
   if (p.length < 11) { const n = 11 - p.length; return { t: `فاضل ${n === 1 ? 'رقم واحد' : n === 2 ? 'رقمين' : n + ' أرقام'}` }; }
   return { ok: 1, t: '✓ رقم ' + CARRIER[p.slice(0, 3)] };
 };
+/* ---------- قراءة قايمة أسماء من ملف (Excel / CSV / نص) أو صورة ---------- */
+const HEAD_RX = /^(م|#|ن|مسلسل|الاسم|اسم|الإسم|الاسم بالكامل|name|الموبايل|موبايل|رقم|رقم الموبايل|التليفون|تليفون|الهاتف|phone|mobile)$/i;
+const PHONE_RX = /\+?[0-9٠-٩۰-۹][0-9٠-٩۰-۹\s\-]{8,}[0-9٠-٩۰-۹]/;
+const okPhone = p => /^01[0125]\d{8}$/.test(p);
+const nameOnly = t => String(t || '').replace(/^[\s\d٠-٩۰-۹.\-)(:#ـ/]+/, '').replace(/[\d٠-٩۰-۹:،,;\-–|/\\]+/g, ' ').replace(/\s+/g, ' ').trim();
+// سطر واحد فيه الاسم والرقم مع بعض: «1- مينا جورج 0100 123 4567»
+const parseLine = line => {
+  const m = String(line).match(PHONE_RX), phone = m ? cleanPhone(m[0]) : '', name = nameOnly(m ? String(line).replace(m[0], ' ') : line);
+  if (!phone && (!name || HEAD_RX.test(name) || /اسم|موبايل|تليفون|phone|name/i.test(name))) return null;
+  return { name, phone };
+};
+// جدول (صفوف وأعمدة): بيدوّر على عمود الاسم وعمود الموبايل لوحده
+const parseTable = rows => {
+  rows = rows.map(r => (r || []).map(x => String(x == null ? '' : x).trim())).filter(r => r.some(Boolean));
+  if (!rows.length) return [];
+  const w = Math.max(...rows.map(r => r.length));
+  if (w === 1) return rows.map(r => parseLine(r[0])).filter(Boolean);
+  let hi = rows.findIndex(r => r.some(c => /اسم|name/i.test(c)) && r.length > 1), nameCol = -1, phoneCol = -1;
+  if (hi >= 0 && hi < 5) { nameCol = rows[hi].findIndex(c => /اسم|name/i.test(c)); phoneCol = rows[hi].findIndex(c => /موبايل|تليفون|هاتف|رقم|phone|mobile/i.test(c) && !/قومي|سيريال/.test(c)); }
+  const body = hi >= 0 && hi < 5 ? rows.slice(hi + 1) : rows;
+  if (phoneCol < 0) { let best = 0; for (let c = 0; c < w; c++) { const n = body.filter(r => okPhone(cleanPhone(r[c]))).length; if (n > best) { best = n; phoneCol = c; } } }
+  if (nameCol < 0) { let best = 0; for (let c = 0; c < w; c++) { if (c === phoneCol) continue; const vals = body.map(r => r[c]).filter(v => /[ء-يa-zA-Z]/.test(v || '')); const n = new Set(vals).size; if (n > best) { best = n; nameCol = c; } } }
+  if (nameCol < 0 && phoneCol < 0) return rows.map(r => parseLine(r.join(' '))).filter(Boolean);
+  return body.map(r => {
+    const name = nameOnly(nameCol >= 0 ? r[nameCol] : ''), phone = phoneCol >= 0 ? cleanPhone(r[phoneCol]) : '';
+    if (!name && !phone) return null;
+    if (!phone && HEAD_RX.test(name)) return null;
+    return { name, phone };
+  }).filter(Boolean);
+};
+const readListFile = async file => {
+  const n = file.name.toLowerCase();
+  if (/\.(xlsx|xls|ods)$/.test(n) || (/\.csv$/.test(n) && window.XLSX)) {
+    if (!window.XLSX) throw new Error('ثانية واحدة… مكتبة Excel لسه بتحمل، جرّب تاني');
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+    return parseTable(XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' }));
+  }
+  const txt = await file.text();
+  return parseTable(txt.split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : l.includes(',') && /,\s*\+?[0-9٠-٩]/.test(l) ? l.split(',') : [l]));
+};
+// تصغير الصورة قبل الرفع (أسرع على النت الضعيف)
+const imgToB64 = file => new Promise((res, rej) => {
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('الصورة دي مش بتفتح — صوّر الورقة تاني أو ابعت سكرين شوت')); };
+  im.src = url;
+});
 /* بيكتب الرقم نضيف في الخانة نفسها وهو بيكتب أو بيلزق */
 const wirePhone = (inp, hint, onChange) => {
   const run = () => {
@@ -157,7 +209,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { scanOn: !!d.scanOn, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -492,6 +544,16 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
       <div><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات (للكل)</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${sticky.bus === k ? 'checked' : ''}>${k === 'bus' ? '🚌 ' : ''}${n}${priceOf(k) ? ` <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span>` : ''}</label>`).join('')}</div></div>
       <div><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع (للكل)</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}" ${sticky.pay === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
     </form>
+    <div class="upl" id="gUp">
+      <div><b>📄 عندك الأسماء في ورقة؟</b><div class="small mut">${S.scanOn ? 'صوّر الورقة (حتى لو بخط اليد) أو ارفع ملف Excel، والجدول هيتملى لوحده.' : 'ارفع ملف Excel أو CSV والجدول هيتملى لوحده.'} راجع قبل الحفظ.</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${S.scanOn ? `<button class="btn" type="button" id="gCam">📷 صوّر الورقة</button>` : ''}
+        <button class="btn" type="button" id="gFile">${S.scanOn ? '🖼️ صورة أو ملف' : '📊 ارفع ملف'}</button>
+      </div>
+      <input type="file" id="gCamIn" accept="image/*" capture="environment" hidden>
+      <input type="file" id="gFileIn" accept="${S.scanOn ? 'image/*,' : ''}.xlsx,.xls,.ods,.csv,.txt" hidden>
+    </div>
+    <div id="gUpMsg"></div>
     <p class="small mut" style="margin:14px 0 8px">اكتب الاسم والموبايل لكل شاب. Enter بعد الموبايل بيفتح صف جديد. لو حد مختلف في المواصلات أو الدفع غيّره في الصف بتاعه.</p>
     <div class="tbl"><table class="gtbl"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>المواصلات</th><th>الدفع</th><th></th></tr></thead><tbody id="gRows"></tbody></table></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
@@ -554,14 +616,61 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
     if (e.target.classList.contains('gp')) { let nx = tr.nextElementSibling; while (nx && nx.classList.contains('gerr')) nx = nx.nextElementSibling; nx ? $('.gn', nx).focus() : addRow(true); }
   });
   // فحص الرقم لو متسجل قبل كده (لما يخرج من الخانة)
-  tb.addEventListener('focusout', async e => {
-    if (!e.target.classList.contains('gp')) return;
-    const tr = e.target.closest('tr'), p = normP(e.target.value);
-    if (!/^01[0125]\d{8}$/.test(p)) return;
+  const checkRow = async tr => {
+    const p = normP($('.gp', tr).value);
+    if (!okPhone(p)) return;
     try { const r = await api('checkPhone', { phone: p }); if (normP($('.gp', tr).value) !== p) return;
-      if (r.exists) { $('.gp', tr).classList.add('bad'); setErr(tr, `متسجل قبل كده باسم ${r.name} (سيريال ${r.id})`); } else if (/متسجل قبل كده/.test(tr.dataset.err || '')) setErr(tr, '');
+      if (r.exists) { $('.gp', tr).classList.add('bad'); $('.gp', tr).classList.remove('good'); setErr(tr, `متسجل قبل كده باسم ${r.name} (سيريال ${r.id})`); } else if (/متسجل قبل كده/.test(tr.dataset.err || '')) setErr(tr, '');
     } catch (x) {}
-  });
+  };
+  tb.addEventListener('focusout', e => { if (e.target.classList.contains('gp')) checkRow(e.target.closest('tr')); });
+  tb.addEventListener('input', e => { const tr = e.target.closest('tr'); if (tr) tr.classList.remove('unsure'); });
+  // ملء الجدول من ورقة/ملف
+  const upMsg = (t, cls) => { $('#gUpMsg').innerHTML = t ? `<div class="msg ${cls || ''}" style="margin-top:10px">${t}</div>` : ''; };
+  const fillRows = list => {
+    const empty = realRows().filter(tr => !$('.gn', tr).value.trim() && !$('.gp', tr).value.trim());
+    const have = new Set(realRows().map(tr => normP($('.gp', tr).value)).filter(Boolean));
+    let added = 0, skipped = 0;
+    list.forEach(r => {
+      if (r.phone && have.has(r.phone)) { skipped++; return; }
+      if (r.phone) have.add(r.phone);
+      let tr = empty.shift();
+      if (tr) { $('.gn', tr).value = r.name || ''; $('.gp', tr).value = r.phone || ''; } else tr = addRow(false, { name: r.name, phone: r.phone });
+      tr.classList.toggle('unsure', !!r.unsure); added++;
+    });
+    empty.forEach(tr => { setErr(tr, ''); tr.remove(); });
+    if (!realRows().length) addRow(false);
+    renum(); calc();
+    realRows().forEach(checkRow);
+    return { added, skipped };
+  };
+  const report = (list, src) => {
+    if (!list.length) return upMsg(`ماقدرتش ألاقي أسماء أو أرقام في ${src}. ${src === 'الصورة' ? 'صوّرها تاني في نور كويس ومن فوق.' : 'اتأكد إن فيه عمود للاسم وعمود للموبايل.'}`, 'bad');
+    const { added, skipped } = fillRows(list), unsure = list.filter(r => r.unsure).length;
+    const bad = realRows().filter(tr => $('.gp', tr).classList.contains('bad') || !$('.gn', tr).value.trim()).length;
+    upMsg(`✓ اتملى ${added === 1 ? 'اسم واحد' : added === 2 ? 'اسمين' : `<b>${fmt(added)}</b> ${added <= 10 ? 'أسماء' : 'اسم'}`} من ${src}${skipped ? ` · ${fmt(skipped)} كانوا موجودين في الجدول` : ''}.<br>` +
+      `<b>راجع الأسماء والأرقام على الورقة قبل ما تحفظ.</b>${unsure ? ` الصفوف <span class="unsure-key">الصفرا</span> (${fmt(unsure)}) مش واضحة في الصورة — بصّ عليها كويس.` : ''}${bad ? ` فيه ${fmt(bad)} صف محتاج تصليح (أحمر أو من غير اسم).` : ''}` +
+      `${realRows().length > 40 ? '<br>⚠️ المجموعة الواحدة لحد 40 شاب — احفظ أول 40 وكمّل الباقي في مجموعة تانية.' : ''}`, 'ok');
+    $('#gRows').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const handleFile = async (file, btn) => {
+    if (!file) return;
+    upMsg('');
+    const isImg = /^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+    if (isImg && !S.scanOn) return upMsg('قراءة الصور مش متفعّلة — ارفع ملف Excel، أو كلّم الأدمن يفعّلها من الإعدادات.', 'bad');
+    busy(btn, async () => {
+      try {
+        if (isImg) {
+          upMsg('⏳ بقرا الورقة… ممكن تاخد لحد نص دقيقة');
+          const b64 = await imgToB64(file), r = await api('scanList', { image: b64, mime: 'image/jpeg' });
+          report(r.rows || [], 'الصورة');
+        } else report(await readListFile(file), 'الملف');
+      } catch (x) { upMsg(esc(x.message || 'حصلت مشكلة'), 'bad'); }
+    });
+  };
+  if ($('#gCam')) { $('#gCam').onclick = () => $('#gCamIn').click(); $('#gCamIn').onchange = e => { handleFile(e.target.files[0], $('#gCam')); e.target.value = ''; }; }
+  $('#gFile').onclick = () => $('#gFileIn').click();
+  $('#gFileIn').onchange = e => { handleFile(e.target.files[0], $('#gFile')); e.target.value = ''; };
   gf.addEventListener('change', calc);
   $('#gAdd').onclick = () => addRow(true);
   for (let i = 0; i < 5; i++) addRow(i === 0);
@@ -927,6 +1036,10 @@ function vSettings(m) {
       <label class="f">من غير باص (جنيه)<input name="feeSelf" type="number" min="0" inputmode="numeric" value="${esc(s.feeSelf)}"></label></div></div>
     <div class="card"><h3>ربط فورم «طاليتشو» (تسجيل الـ Online)</h3><p class="small mut" style="margin:-6px 0 14px">افتح شيت الفورم (اللي فيه تاب «التسجيلات») وانسخ الرابط من فوق والصقه هنا. الشيت لازم يكون على نفس حساب Google بتاع السيستم.</p>
       <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label></div>
+    <div class="card"><h3>قراءة صور الأوراق (Gemini)</h3><p class="small mut" style="margin:-6px 0 14px">بيخلّي الخدام يصوّروا ورقة الأسماء والجدول يتملى لوحده. هات مفتاح من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" dir="ltr">aistudio.google.com/apikey</a> والصقه هنا. المفتاح بيتحفظ في السكريبت بس، ومش بيظهر لحد.</p><div class="grid">
+      <label class="f">مفتاح Gemini <small>${S.scanOn ? '<b style="color:var(--ok)">✓ متفعّل</b> — سيبه فاضي عشان يفضل زي ما هو' : 'مش متفعّل'}</small><input name="aiKey" type="password" dir="ltr" autocomplete="new-password" placeholder="${S.scanOn ? '••••••••••••' : 'AIza...'}"></label>
+      <label class="f">الموديل <small>سيبه زي ما هو إلا لو Google غيّرت الاسم</small><input name="aiModel" dir="ltr" value="${esc(s.aiModel || 'gemini-flash-latest')}"></label>
+      ${S.scanOn ? `<label class="switch full"><input type="checkbox" name="aiKeyClear"><span class="knob"></span>امسح المفتاح (يوقف قراءة الصور)</label>` : ''}</div></div>
     <div class="card"><h3>الباصات</h3><p class="small mut" style="margin:-6px 0 14px">بيتعمل جدول لكل باص في تاب Bus في الشيت. لو غيّرت العدد أو السعة، اللي ركبوا بيفضلوا متسجلين.</p><div class="grid">
       <label class="f">عدد الباصات<input name="busCount" type="number" min="1" max="30" inputmode="numeric" value="${esc(s.busCount)}"></label>
       <label class="f">السعة لكل باص<input name="busCap" type="number" min="1" max="150" inputmode="numeric" value="${esc(s.busCap)}"></label></div></div>
@@ -943,7 +1056,7 @@ function vSettings(m) {
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
     const dioceses = {}; S.regions.forEach(r => { dioceses[r.k] = String(d['dio_' + r.k] || '').split('\n').map(x => x.trim()).filter(Boolean); });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, aiKey: d.aiKey || '', aiModel: d.aiModel, aiKeyClear: !!($('[name=aiKeyClear]', f) || {}).checked, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };

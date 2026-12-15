@@ -38,7 +38,7 @@ var FORM_STATUS = { ACCEPTED: 'مقبول مبدئياً', CONFIRMED: 'مؤكد'
 var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1 };
-var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', caps: { cairo: 0, bahary: 0, qebly: 0 } };
+var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', aiModel: 'gemini-flash-latest', caps: { cairo: 0, bahary: 0, qebly: 0 } };
 var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
 
 function coreNormPhone(p) {
@@ -225,8 +225,27 @@ function Core(A) {
     },
     logout: function (d) { A.tokenRemove(d.token); return {}; },
 
+    // قراءة صورة ورقة فيها أسماء وأرقام (Gemini) → صفوف تتراجع قبل الحفظ
+    scanList: function (d, u) {
+      if (u.role === 'viewer') err('حسابك مشاهدة بس');
+      if (!A.aiKey || !A.aiKey()) err('قراءة الصور مش متفعّلة — الأدمن لازم يحط مفتاح Gemini في الإعدادات');
+      var img = String(d.image || ''), mime = /^image\/(jpeg|png|webp|heic|heif)$/.test(d.mime) ? d.mime : 'image/jpeg';
+      if (!img || img.length > 7000000) err('الصورة كبيرة أو فاضية — جرّب صورة أوضح وأصغر');
+      var prompt = 'الصورة دي ورقة (مكتوبة بخط اليد أو مطبوعة أو سكرين شوت) فيها قايمة أسماء شباب وأرقام موبايلاتهم المصرية.\n' +
+        'طلّع كل شخص: الاسم زي ما هو مكتوب بالعربي، ورقم الموبايل 11 رقم بأرقام إنجليزي ويبدأ بـ 01.\n' +
+        'ما تخترعش ولا تكمّل أرقام مش واضحة. لو الرقم أو الاسم مش واضح أو مش متأكد منه حط unsure: true.\n' +
+        'تجاهل العناوين والترقيم وأي كلام تاني. رجّع JSON بس بالشكل ده: {"rows":[{"name":"...","phone":"...","unsure":false}]}';
+      var txt = A.aiScan(img, mime, prompt, settings().aiModel), j;
+      try { j = JSON.parse(String(txt).replace(/^[^{\[]*/, '').replace(/[^}\]]*$/, '')); } catch (e) { err('ماقدرتش أقرا الورقة — جرّب صورة أوضح'); }
+      var rows = (Array.isArray(j) ? j : (j && j.rows) || []).slice(0, 60).map(function (r) {
+        return { name: str(r && r.name, 120), phone: coreNormPhone(r && r.phone), unsure: !!(r && r.unsure) };
+      }).filter(function (r) { return r.name || r.phone; });
+      log(u.username, 'قراءة ورقة أسماء', '', rows.length + ' اسم');
+      return { rows: rows };
+    },
+
     boot: function (d, u) {
-      var list = books(), res = { user: pub(u), settings: settings(), regions: REGIONS, stats: stats(list) };
+      var list = books(), res = { user: pub(u), settings: settings(), regions: REGIONS, stats: stats(list), scanOn: !!(A.aiKey && A.aiKey()) };
       if (A.attendance) { var at = A.attendance(), n = 0; for (var k in at.buses) n += (at.buses[k] || []).length; res.stats.busIn = n; res.stats.selfIn = (at.house || []).length; }
       if (u.role === 'admin' || u.role === 'viewer') { res.bookings = list; res.users = users().map(pub); try { res.onlinePending = onlineItems().filter(function (o) { return o.waiting; }).length; } catch (e) { res.onlinePending = 0; } }
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
@@ -389,12 +408,14 @@ function Core(A) {
     settingsSave: function (d, u) {
       needAdmin(u);
       var caps = {}; REGIONS.forEach(function (r) { caps[r.k] = Math.max(0, Math.round(Number(d.caps && d.caps[r.k]) || 0)); });
-      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), busCount: Math.min(30, Math.max(1, Math.round(Number(d.busCount) || 8))), busCap: Math.min(150, Math.max(1, Math.round(Number(d.busCap) || 50))), formUrl: str(d.formUrl, 300), caps: caps, dioceses: {} };
+      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), busCount: Math.min(30, Math.max(1, Math.round(Number(d.busCount) || 8))), busCap: Math.min(150, Math.max(1, Math.round(Number(d.busCap) || 50))), formUrl: str(d.formUrl, 300), aiModel: str(d.aiModel, 60).replace(/[^\w.\-]/g, '') || DEFAULT_SETTINGS.aiModel, caps: caps, dioceses: {} };
       REGIONS.forEach(function (r) {
         var seen = {}, arr = (d.dioceses && d.dioceses[r.k]) || [];
         s.dioceses[r.k] = arr.map(function (x) { return str(x, 60); }).filter(function (x) { if (!x || seen[x]) return false; seen[x] = 1; return true; });
         if (!s.dioceses[r.k].length) err('لازم يبقى فيه إبراشية واحدة على الأقل في ' + r.n);
       });
+      if (A.setAiKey && d.aiKeyClear) A.setAiKey('');
+      else if (A.setAiKey && str(d.aiKey, 200)) A.setAiKey(str(d.aiKey, 200).replace(/\s/g, ''));
       A.setSettings(s); _settings = null; if (A.settingsChanged) A.settingsChanged(settings()); log(u.username, 'تعديل الإعدادات', '', (s.open ? 'الحجز مفتوح' : 'الحجز مقفول'));
       return { settings: settings() };
     },

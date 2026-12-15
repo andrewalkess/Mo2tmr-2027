@@ -376,6 +376,22 @@ var GS = {
     return o;
   },
   setSettings: function (s) { PropertiesService.getScriptProperties().setProperty(PROPS_KEY, JSON.stringify(s)); },
+  // مفتاح Gemini محفوظ لوحده في Script Properties (مش بيتبعت للموقع أبداً)
+  aiKey: function () { return PropertiesService.getScriptProperties().getProperty('aiKey') || ''; },
+  setAiKey: function (k) { var p = PropertiesService.getScriptProperties(); if (k) p.setProperty('aiKey', k); else p.deleteProperty('aiKey'); },
+  aiScan: function (b64, mime, prompt, model) {
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model || 'gemini-flash-latest') + ':generateContent';
+    var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-goog-api-key': GS.aiKey() },
+      payload: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }], generationConfig: { responseMimeType: 'application/json' } }) });
+    var code = res.getResponseCode(), body = {}; try { body = JSON.parse(res.getContentText()); } catch (e) {}
+    if (code === 429) throw { msg: 'وصلنا للحد المسموح من Gemini دلوقتي — استنى دقيقة وجرّب تاني' };
+    if (code === 400 || code === 401 || code === 403) throw { msg: 'مفتاح Gemini أو اسم الموديل فيه مشكلة — راجع الإعدادات (' + ((body.error && body.error.message) || code).toString().slice(0, 120) + ')' };
+    if (code === 404) throw { msg: 'اسم موديل Gemini مش موجود — غيّره من الإعدادات' };
+    if (code !== 200) throw { msg: 'Gemini مش بيرد دلوقتي (' + code + ') — جرّب تاني' };
+    var parts = (((body.candidates || [])[0] || {}).content || {}).parts || [];
+    return parts.map(function (x) { return x.text || ''; }).join('');
+  },
   formRows: function (url) { return formRows_(url); },
   formUpdate: function (url, code, upd) { formUpdate_(url, code, upd); },
   attendance: function () { return readAtt_(attLayout_()); },

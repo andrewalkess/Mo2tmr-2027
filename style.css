@@ -230,3 +230,8 @@ a.srv .row{display:flex;justify-content:space-between;font-size:14px;color:var(-
 .phint{display:block;min-height:18px;margin-top:4px;font-size:13px;font-weight:600;color:var(--mut)}
 .phint.bad{color:var(--bad)}.phint.ok{color:var(--ok)}
 input.bad{border-color:var(--bad)!important}input.good{border-color:var(--ok)!important}
+
+/* رفع ورقة الأسماء */
+.upl{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:16px;padding:14px 16px;border:2px dashed var(--line);border-radius:14px;background:var(--soft)}
+.gtbl tr.unsure td{background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.unsure-key{background:color-mix(in srgb,var(--warn) 30%,transparent);padding:0 6px;border-radius:6px}
