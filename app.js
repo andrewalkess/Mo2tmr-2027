@@ -723,16 +723,17 @@ function vHousing(m) {
   m.innerHTML = head('التسكين', 'وزّع الشباب المؤكدين على المباني والأوض', `<button class="btn" id="hsLay">${ico('gear')}المباني والغرف</button><button class="btn" id="hsAuto">⚡ تسكين تلقائي</button><button class="btn" id="hsX">Excel</button><button class="btn" id="hsRf">${ico('refresh')}تحديث</button>`) + '<div id="hsBody"><div class="empty"><span class="spin"></span></div></div>';
   const load = btn => busy(btn, async () => { try { HS.data = await api('houseData'); draw(); } catch (e) { $('#hsBody').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; } });
   const draw = () => {
-    const D = HS.data, L = D.layout, at = {}, occ = {};
+    const D = HS.data, L = D.layout, at = {}, occ = {}, staff = {};
+    D.placed.forEach(p => { if (p.staff) staff[p.id] = p.name; });
     D.placed.forEach(p => { at[p.id] = p; (occ[p.building + '|' + p.room] = occ[p.building + '|' + p.room] || []).push(p.id); });
     const ppl = {}; D.people.forEach(p => { ppl[p.id] = p; });
-    [...HS.sel].forEach(id => { if (!ppl[id]) HS.sel.delete(id); });
+    [...HS.sel].forEach(id => { if (!ppl[id] && !staff[id]) HS.sel.delete(id); });
     if (!L.buildings.length) { $('#hsBody').innerHTML = `<div class="card empty"><p>لسه ماضفتش المباني والأوض.</p><button class="btn pri" id="hsLay2">ضيف المباني والغرف</button></div>`; $('#hsLay2').onclick = () => layoutDlg(L, () => load()); return; }
     if (!L.buildings.some(b => b.id === HS.bld)) HS.bld = L.buildings[0].id;
     let beds = 0; L.buildings.forEach(b => b.rooms.forEach(r => { beds += r.beds; }));
     const un = D.people.filter(p => !at[p.id]), dios = [...new Set(D.people.map(p => p.church))].sort();
     const q = HS.q.trim().toLowerCase(), shown = un.filter(p => (!HS.dio || p.church === HS.dio) && (!HS.gen || (HS.gen === 'none' ? !p.gender : p.gender === HS.gen)) && (!q || p.name.toLowerCase().includes(q) || p.id === q)).sort((a, b) => a.church.localeCompare(b.church) || Number(a.id) - Number(b.id));
-    const B = L.buildings.find(b => b.id === HS.bld), nm = id => (ppl[id] || {}).name || id;
+    const B = L.buildings.find(b => b.id === HS.bld), nm = id => staff[id] || (ppl[id] || {}).name || id;
     const selAssigned = [...HS.sel].filter(id => at[id]).length, gc = g => un.filter(p => g === 'none' ? !p.gender : p.gender === g).length;
     const free = k => { let c = 0; L.buildings.filter(b => b.kind === k).forEach(b => b.rooms.forEach(r => { c += r.beds - (occ[b.id + '|' + r.no] || []).length; })); return c; };
     $('#hsBody').innerHTML = `
@@ -759,7 +760,7 @@ function vHousing(m) {
           <div class="rooms">${B.rooms.map(r => { const ids = occ[B.id + '|' + r.no] || [], full = ids.length >= r.beds;
             return `<div class="room ${full ? 'full' : ''} ${HS.sel.size ? 'target' : ''}" data-room="${esc(r.no)}"><div class="rh"><b>أوضة ${esc(r.no)}</b><span class="${full ? '' : 'mut'}">${fmt(ids.length)}/${fmt(r.beds)}</span></div>
               <div class="bar"><i style="width:${Math.min(100, ids.length / r.beds * 100)}%"></i></div>
-              <div class="chipsr">${ids.map(id => `<button class="pchip ${HS.sel.has(id) ? 'on' : ''}" data-id="${esc(id)}" title="${esc((ppl[id] || {}).church || '')}">${esc(nm(id))}</button>`).join('')}${'<i class="slot"></i>'.repeat(Math.max(0, r.beds - ids.length))}</div></div>`; }).join('')}</div></div>
+              <div class="chipsr">${ids.map(id => `<button class="pchip ${staff[id] ? 'staff' : ''} ${HS.sel.has(id) ? 'on' : ''}" data-id="${esc(id)}" title="${staff[id] ? 'خادم' : esc((ppl[id] || {}).church || '')}">${staff[id] ? '🙏 ' : ''}${esc(nm(id))}</button>`).join('')}${'<i class="slot"></i>'.repeat(Math.max(0, r.beds - ids.length))}${full ? '' : '<button class="addstaff" title="اكتب اسم خادم في الأوضة دي">+ خادم</button>'}</div></div>`; }).join('')}</div></div>
       </div>`;
     const toggle = id => { HS.sel.has(id) ? HS.sel.delete(id) : HS.sel.add(id); draw(); };
     $('#hsQ').oninput = e => { HS.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = $('#hsQ'); i.focus(); i.setSelectionRange(pos, pos); };
@@ -783,6 +784,8 @@ function vHousing(m) {
     $$('.citabs button[data-b]', m).forEach(b => b.onclick = () => { HS.bld = b.dataset.b; draw(); });
     $('.rooms', m).addEventListener('click', e => {
       const ch = e.target.closest('.pchip'); if (ch) { toggle(ch.dataset.id); return; }
+      const ad = e.target.closest('.addstaff');
+      if (ad) { staffDlg(B, ad.closest('.room').dataset.room, async () => { HS.data = await api('houseData'); draw(); }); return; }
       const rm = e.target.closest('.room'); if (!rm) return;
       if (!HS.sel.size) { toast('اختار شباب الأول من القايمة أو من الأوض', 'bad'); return; }
       rm.classList.add('busy');
@@ -803,7 +806,7 @@ function vHousing(m) {
     const D = HS.data, bn = {}, ppl = {}; D.layout.buildings.forEach(b => { bn[b.id] = b.name; }); D.people.forEach(p => { ppl[p.id] = p; });
     const order = {}; let i = 0; D.layout.buildings.forEach(b => b.rooms.forEach(r => { order[b.id + '|' + r.no] = i++; }));
     const rows = D.placed.slice().sort((a, b) => order[a.building + '|' + a.room] - order[b.building + '|' + b.room] || Number(a.id) - Number(b.id))
-      .map(p => ({ 'المبنى': bn[p.building], 'الأوضة': p.room, 'السيريال': Number(p.id), 'الاسم': (ppl[p.id] || {}).name, 'النوع': GEN[(ppl[p.id] || {}).gender] || '', 'الإبراشية': (ppl[p.id] || {}).church }));
+      .map(p => ({ 'المبنى': bn[p.building], 'الأوضة': p.room, 'السيريال': p.staff ? 'خادم' : Number(p.id), 'الاسم': p.staff ? p.name : (ppl[p.id] || {}).name, 'النوع': GEN[(ppl[p.id] || {}).gender] || '', 'الإبراشية': (ppl[p.id] || {}).church }));
     const un = D.people.filter(p => !D.placed.some(x => x.id === p.id)).map(p => ({ 'السيريال': Number(p.id), 'الاسم': p.name, 'الإبراشية': p.church }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'التسكين');
@@ -812,6 +815,22 @@ function vHousing(m) {
     wb.Workbook = { Views: [{ RTL: true }] }; XLSX.writeFile(wb, `التسكين ${S.settings.title}.xlsx`);
   };
   load();
+}
+function staffDlg(B, room, done) {
+  const names = [...new Set(S.users.filter(u => u.role !== 'viewer').map(u => u.name))];
+  const md = modal({ title: `خدام في ${B.name} — أوضة ${room}`, size: 'sm',
+    body: `<label class="f">اسم الخادم <small>أكتر من واحد؟ كل اسم في سطر</small><textarea id="stN" rows="3" list="stL" placeholder="مثلاً: أبونا ...&#10;مينا عادل"></textarea></label>
+      ${names.length ? `<div class="small mut" style="margin-top:8px">أو اختار من المستخدمين:</div><div class="chipsr" style="margin-top:6px">${names.map(n => `<button type="button" class="pchip" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+      <div id="stM" style="margin-top:10px"></div>`,
+    foot: `<button class="btn pri" id="stOk">سكّن</button><button class="btn" id="stX">رجوع</button>` });
+  const ta = $('#stN', md.el); ta.focus();
+  $$('[data-n]', md.el).forEach(b => b.onclick = () => { const cur = ta.value.trim(); ta.value = (cur ? cur + '\n' : '') + b.dataset.n; b.disabled = true; });
+  $('#stX', md.el).onclick = md.close;
+  $('#stOk', md.el).onclick = e => {
+    const list = ta.value.split(/\n|،|,/).map(x => x.trim()).filter(Boolean);
+    if (!list.length) { $('#stM', md.el).innerHTML = '<div class="msg bad">اكتب اسم الخادم</div>'; return; }
+    busy(e.currentTarget, async () => { try { await api('houseStaff', { building: B.id, room, names: list }); md.close(); toast('اتسكن ' + list.join('، ')); done && done(); } catch (x) { $('#stM', md.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; } });
+  };
 }
 function layoutDlg(L, done) {
   let bl = L.buildings.length ? L.buildings.map(b => ({ id: b.id, name: b.name, kind: b.kind || '', txt: roomsText(b.rooms) })) : [{ id: '', name: 'مبنى 1', kind: '', txt: '' }];

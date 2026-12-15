@@ -51,7 +51,7 @@ var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1, roomLookup: 1, findMe: 1, linkInfo: 1, linkSubmit: 1, linkStatus: 1 };
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', selfReg: false, caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
+var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/\D/g, '');
@@ -249,11 +249,13 @@ function Core(A) {
   }
   function roomKey(b, r) { return b + '|' + r; }
   // التسكينات الحالية (بتتجاهل الحجوزات الملغية والأوض اللي اتشالت)
+  // الخدام في التسكين: مش حجوزات، بيتكتبوا بالاسم (الـ id بيبدأ بـ «خ»)
+  function isStaff(id) { return /^خ/.test(String(id)); }
   function placements(L, list) {
     var ok = {}, act = {}; L.buildings.forEach(function (b) { b.rooms.forEach(function (r) { ok[roomKey(b.id, r.no)] = 1; }); });
     (list || books()).forEach(function (b) { if (b.status === 'confirmed') act[b.id] = b; });
     return A.all('housing').map(function (h) { h.id = String(h.id); h.building = String(h.building); h.room = String(h.room); return h; })
-      .filter(function (h) { return act[h.id] && ok[roomKey(h.building, h.room)]; });
+      .filter(function (h) { return (act[h.id] || (isStaff(h.id) && h.name)) && ok[roomKey(h.building, h.room)]; });
   }
   function saveHousing(rows, L, list) {
     var by = {}; (list || books()).forEach(function (b) { by[b.id] = b; });
@@ -262,7 +264,7 @@ function Core(A) {
     rows.sort(function (a, b) { return (order[roomKey(a.building, a.room)] - order[roomKey(b.building, b.room)]) || (Number(a.id) - Number(b.id)); });
     // المبنى والأوضة جنب كل حجز في Confirmed
     if (A.setBookingRooms) { var mp = {}; rows.forEach(function (h) { mp[h.id] = [bn[h.building] || '', h.room]; }); A.setBookingRooms(mp); }
-    A.replaceAll('housing', rows.map(function (h) { var b = by[h.id] || {}; return { id: h.id, name: b.name || h.name, church: b.church || h.church, building: h.building, room: h.room, at: h.at, by: h.by, buildingName: bn[h.building] }; }));
+    A.replaceAll('housing', rows.map(function (h) { var b = by[h.id] || {}; return { id: h.id, name: b.name || h.name, church: isStaff(h.id) ? 'خادم' : (b.church || h.church), building: h.building, room: h.room, at: h.at, by: h.by, buildingName: bn[h.building] }; }));
   }
   // بعد إلغاء/مسح حجز: اللي اتلغى يخرج من أوضته وعمود التسكين يتحدث
   function syncHousing() { try { var L = layout(); if (!L.buildings.length) return; var list = books(); saveHousing(placements(L, list), L, list); } catch (e) {} }
@@ -339,7 +341,7 @@ function Core(A) {
     houseData: function (d, u) {
       needView(u);
       var list = books(), L = layout();
-      return { layout: L, placed: placements(L, list).map(function (h) { return { id: h.id, building: h.building, room: h.room }; }),
+      return { layout: L, placed: placements(L, list).map(function (h) { return isStaff(h.id) ? { id: h.id, building: h.building, room: h.room, name: h.name, staff: true } : { id: h.id, building: h.building, room: h.room }; }),
         people: list.filter(function (b) { return b.status === 'confirmed'; }).map(function (b) { return { id: b.id, name: b.name, church: b.church, region: b.region, bus: b.bus, servant: b.servant, gender: b.gender }; }) };
     },
     houseLayout: function (d, u) {
@@ -368,17 +370,32 @@ function Core(A) {
       var ids = (Array.isArray(d.ids) ? d.ids : []).map(String).filter(function (id, i, a) { return a.indexOf(id) === i; });
       if (!ids.length) err('اختار الشباب الأول');
       ids.forEach(function (id) {
+        if (isStaff(id)) return;
         var p = act[id]; if (!p) err('سيريال ' + id + ' مش حجز مؤكد');
         if (x.b.kind === 'm' || x.b.kind === 'f') {
           if (!p.gender) err(p.name + ' مش متحدد نوعه — حدده الأول');
           if (p.gender !== x.b.kind) err(x.b.name + ' ' + HOUSE_KIND[x.b.kind] + ' — ' + p.name + ' ' + GENDER[p.gender]);
         }
       });
-      var rows = placements(L, list).filter(function (h) { return ids.indexOf(h.id) < 0; });
+      var all = placements(L, list), staffName = {}; all.forEach(function (h) { if (isStaff(h.id)) staffName[h.id] = h.name; });
+      ids.forEach(function (id) { if (isStaff(id) && !staffName[id]) err('الخادم ده مش موجود'); });
+      var rows = all.filter(function (h) { return ids.indexOf(h.id) < 0; });
       var inRoom = rows.filter(function (h) { return h.building === x.b.id && h.room === x.r.no; }).length;
       if (inRoom + ids.length > x.r.beds) err('أوضة ' + x.r.no + ' فاضل فيها ' + Math.max(0, x.r.beds - inRoom) + ' سرير بس، وانت اخترت ' + ids.length);
-      var now = A.now(); ids.forEach(function (id) { rows.push({ id: id, building: x.b.id, room: x.r.no, at: now, by: u.username }); });
+      var now = A.now(); ids.forEach(function (id) { rows.push({ id: id, name: staffName[id] || '', building: x.b.id, room: x.r.no, at: now, by: u.username }); });
       saveHousing(rows, L, list); log(u.username, 'تسكين', '', x.b.name + ' أوضة ' + x.r.no + ': ' + ids.join('، '));
+      return {};
+    },
+    // كتابة أسماء خدام في أوضة
+    houseStaff: function (d, u) {
+      needAdmin(u);
+      var L = layout(), x = needRoom(L, d.building, d.room), list = books();
+      var names = (Array.isArray(d.names) ? d.names : []).map(function (n) { return str(n, 80); }).filter(Boolean).slice(0, 30);
+      if (!names.length) err('اكتب اسم الخادم');
+      var rows = placements(L, list), inRoom = rows.filter(function (h) { return h.building === x.b.id && h.room === x.r.no; }).length;
+      if (inRoom + names.length > x.r.beds) err('أوضة ' + x.r.no + ' فاضل فيها ' + Math.max(0, x.r.beds - inRoom) + ' سرير بس');
+      var now = A.now(); names.forEach(function (n) { rows.push({ id: 'خ' + newCode().slice(0, 5), name: n, building: x.b.id, room: x.r.no, at: now, by: u.username }); });
+      saveHousing(rows, L, list); log(u.username, 'تسكين خدام', '', x.b.name + ' أوضة ' + x.r.no + ': ' + names.join('، '));
       return {};
     },
     // تحديد النوع لمجموعة حجوزات مرة واحدة (للحجوزات القديمة اللي من غير نوع)
@@ -466,7 +483,7 @@ function Core(A) {
       if (!b) return { title: s.title, published: true, notFound: true };
       var rows = placements(L, list), h = rows.filter(function (x) { return x.id === id; })[0];
       if (!h) return { title: s.title, published: true, id: id, name: b.name, none: true };
-      var x = needRoom(L, h.building, h.room), names = {}; list.forEach(function (y) { names[y.id] = y.name; });
+      var x = needRoom(L, h.building, h.room), names = {}; list.forEach(function (y) { names[y.id] = y.name; }); rows.forEach(function (y) { if (isStaff(y.id)) names[y.id] = y.name; });
       var first2 = function (n) { return String(n || '').split(/\s+/).slice(0, 2).join(' '); };
       return { title: s.title, published: true, id: id, name: b.name, building: x.b.name, room: x.r.no, beds: x.r.beds,
                mates: rows.filter(function (y) { return y.building === h.building && y.room === h.room && y.id !== id; }).map(function (y) { return first2(names[y.id]); }) };
