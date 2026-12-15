@@ -39,7 +39,7 @@ var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1 };
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
+var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\D/g, '');
@@ -233,6 +233,42 @@ function Core(A) {
         if (b.region !== u.region) err('مسموحلك تحجز لمنطقة ' + regionName(u.region) + ' بس');
       }
       return { booking: createBooking(b, u.username, u.role === 'admin' && STATUS[d.status] ? d.status : '', null, u.username) };
+    },
+
+    // تسجيل مجموعة: نفس الإبراشية، وكل واحد بيتحفظ لوحده (اللي فيه مشكلة بيترجع والباقي بيتسجل) بسيريالات ورا بعض
+    addGroup: function (d, u) {
+      if (u.role === 'viewer') err('حسابك مشاهدة بس — مش مسموحلك تسجّل');
+      var s = settings();
+      if (!s.open && u.role !== 'admin') err('الحجز مقفول حالياً، كلم الأدمن');
+      var rows = Array.isArray(d.rows) ? d.rows : [];
+      if (!rows.length) err('اكتب شاب واحد على الأقل');
+      if (rows.length > 40) err('أقصى عدد في المرة الواحدة 40 — قسّمهم');
+      var region = d.region;
+      if (u.role !== 'admin') {
+        if (!u.region || u.region === 'all') err('الأدمن لسه ما حددلكش منطقة — كلمه');
+        region = u.region;
+      }
+      var list = books(), m = s.serialStart - 1, conf = {}, seen = {}, saved = [], failed = [], toInsert = [];
+      list.forEach(function (b) { var n = Number(b.id); if (n > m) m = n; if (b.status === 'confirmed') conf[b.region] = (conf[b.region] || 0) + 1; });
+      var byPhone = {}; list.forEach(function (b) { if (b.status !== 'cancelled') byPhone[b.phone] = b; });
+      rows.forEach(function (r, i) {
+        try {
+          var b = clean({ name: r.name, phone: r.phone, church: d.church, region: region, bus: r.bus || d.bus, pay: r.pay || d.pay });
+          var x = byPhone[b.phone]; if (x) err('متسجل قبل كده باسم ' + x.name + ' (سيريال ' + x.id + ')');
+          if (seen[b.phone]) err('نفس رقم ' + seen[b.phone].name + ' اللي في المجموعة (سيريال ' + seen[b.phone].id + ')');
+          var cap = s.caps[b.region] || 0;
+          b.status = !cap || (conf[b.region] || 0) < cap ? 'confirmed' : 'waitlist';
+          if (b.status === 'confirmed') conf[b.region] = (conf[b.region] || 0) + 1;
+          b.price = priceOf(b.bus, s); b.paid = b.price;
+          b.id = String(++m); b.createdAt = A.now(); b.servant = u.username; b.updatedAt = ''; b.updatedBy = ''; b.cancelReason = ''; b.refund = 0;
+          seen[b.phone] = b; toInsert.push(b); saved.push({ i: i, booking: b });
+        } catch (e) { failed.push({ i: i, error: e && e.msg ? e.msg : String(e) }); }
+      });
+      if (toInsert.length) {
+        if (A.insertMany) A.insertMany('bookings', toInsert); else toInsert.forEach(function (b) { A.insert('bookings', b); });
+        log(u.username, 'تسجيل مجموعة', toInsert[0].id + (toInsert.length > 1 ? '–' + toInsert[toInsert.length - 1].id : ''), toInsert.length + ' شاب — ' + toInsert[0].church);
+      }
+      return { saved: saved, failed: failed };
     },
 
     update: function (d, u) {

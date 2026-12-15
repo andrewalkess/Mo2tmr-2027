@@ -377,7 +377,10 @@ function vAdd(m) {
   if (!adm && !lock) { m.innerHTML = head('حجز جديد') + '<div class="msg bad">الأدمن لسه ما حددلكش منطقة. كلمه عشان يحددها من صفحة المستخدمين.</div>'; return; }
   let sticky = {}; try { sticky = JSON.parse(localStorage.getItem('confSticky') || '{}'); } catch (e) {}
   if (lock) sticky.region = lock;
-  m.innerHTML = head('حجز جديد', lock ? 'بتسجل لمنطقة <b>' + esc(regionName(lock)) + '</b>' : 'سجّل بيانات الشاب') +
+  const modeTabs = closed ? '' : `<div class="citabs" id="addMode" style="max-width:520px;margin-bottom:16px"><button data-mode="one" class="${S.addMode !== 'group' ? 'on' : ''}">👤 شاب واحد</button><button data-mode="group" class="${S.addMode === 'group' ? 'on' : ''}">👥 مجموعة من نفس الإبراشية</button></div>`;
+  const wireMode = () => $$('#addMode button').forEach(b => b.onclick = () => { S.addMode = b.dataset.mode; route(); });
+  if (!closed && S.addMode === 'group') { vAddGroup(m, lock, sticky, modeTabs); wireMode(); return; }
+  m.innerHTML = head('حجز جديد', lock ? 'بتسجل لمنطقة <b>' + esc(regionName(lock)) + '</b>' : 'سجّل بيانات الشاب') + modeTabs +
   (closed ? '<div class="msg bad">الحجز مقفول حالياً. كلم الأدمن.</div>' :
   `${!s.open ? '<div class="msg" style="margin-bottom:16px">الحجز مقفول للخدام — انت كأدمن تقدر تسجل عادي.</div>' : ''}
   <div class="addwrap">
@@ -390,6 +393,7 @@ function vAdd(m) {
     <div class="card" id="recent"><h3>آخر اللي سجلتهم</h3><div id="rl"></div><a class="btn ghost sm" href="#bookings" style="margin-top:6px">${adm ? 'كل الحجوزات' : 'كل حجوزاتي'} ←</a></div>
   </div>`);
   if (closed) return;
+  wireMode();
   const f = $('#af'), nameIn = $('[name=name]', f), phoneIn = $('[name=phone]', f);
   wireDiocese(f);
   const drawRecent = () => {
@@ -431,6 +435,116 @@ function vAdd(m) {
     });
   };
   nameIn.focus();
+}
+
+/* ---------------- تسجيل مجموعة من نفس الإبراشية ---------------- */
+function vAddGroup(m, lock, sticky, modeTabs) {
+  const adm = isAdmin(), reg = lock || sticky.region || S.lastRegion || '';
+  m.innerHTML = head('حجز جديد', lock ? 'بتسجل لمنطقة <b>' + esc(regionName(lock)) + '</b>' : 'سجّل مجموعة') + modeTabs + `
+  <div class="card" style="max-width:1100px">
+    <div id="gDone" hidden></div>
+    <form id="gf" class="grid" novalidate>
+      ${lock ? `<div hidden><input type="radio" name="region" value="${lock}" checked></div>` : `<div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>`}
+      <label class="f full">الإبراشية (للمجموعة كلها)<select name="church" required data-cur="${esc(sticky.church || '')}"></select></label>
+      <div><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات (للكل)</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${sticky.bus === k ? 'checked' : ''}>${k === 'bus' ? '🚌 ' : ''}${n}${priceOf(k) ? ` <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span>` : ''}</label>`).join('')}</div></div>
+      <div><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع (للكل)</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}" ${sticky.pay === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
+    </form>
+    <p class="small mut" style="margin:14px 0 8px">اكتب الاسم والموبايل لكل شاب. Enter بعد الموبايل بيفتح صف جديد. لو حد مختلف في المواصلات أو الدفع غيّره في الصف بتاعه.</p>
+    <div class="tbl"><table class="gtbl"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>المواصلات</th><th>الدفع</th><th></th></tr></thead><tbody id="gRows"></tbody></table></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <button class="btn" id="gAdd" type="button">${ico('plus')}صف جديد</button>
+      <span style="flex:1"></span><b id="gTot" style="font-size:18px"></b>
+    </div>
+    <div id="gMsg" style="margin-top:10px"></div>
+    <button class="btn pri" id="gSave" type="button" style="width:100%;min-height:54px;font-size:18px;margin-top:10px">${ico('plus')}حفظ المجموعة</button>
+    <p class="small mut" style="margin:12px 0 0">سجّل الشباب بعد ما يدفعوا بس. كل واحد بياخد سيريال، والسيريالات بتبقى ورا بعض.</p>
+  </div>`;
+  const gf = $('#gf'), tb = $('#gRows');
+  wireDiocese(gf);
+  const opt = (map, v) => `<option value="">زي الكل</option>` + Object.entries(map).map(([k, n]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${n}</option>`).join('');
+  const addRow = (focus, d) => {
+    d = d || {};
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="code gi"></td><td><input class="gn" value="${esc(d.name || '')}" autocomplete="off" placeholder="الاسم بالكامل"></td>
+      <td><input class="gp" value="${esc(d.phone || '')}" inputmode="numeric" maxlength="14" dir="ltr" autocomplete="off" placeholder="01xxxxxxxxx"></td>
+      <td><select class="gb">${opt(BUS, d.bus)}</select></td><td><select class="gy">${opt(PAY, d.pay)}</select></td>
+      <td><button type="button" class="x" title="شيل الصف">×</button></td>`;
+    tb.appendChild(tr); renum(); calc();
+    if (focus) $('.gn', tr).focus();
+    return tr;
+  };
+  const realRows = () => $$('tr', tb).filter(t => !t.classList.contains('gerr'));
+  const renum = () => realRows().forEach((tr, i) => { $('.gi', tr).textContent = i + 1; });
+  const normP = v => String(v || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g, '');
+  const rowsData = () => realRows().map(tr => ({ tr, name: $('.gn', tr).value.trim(), phone: normP($('.gp', tr).value), bus: $('.gb', tr).value, pay: $('.gy', tr).value }));
+  const calc = () => {
+    const d = formData(gf), rs = rowsData().filter(r => r.name || r.phone), cnt = {};
+    rs.forEach(r => { if (r.phone) cnt[r.phone] = (cnt[r.phone] || 0) + 1; });
+    let tot = 0;
+    rowsData().forEach(r => {
+      const bad = r.phone && (!/^01[0125]\d{8}$/.test(r.phone) || cnt[r.phone] > 1);
+      $('.gp', r.tr).classList.toggle('bad', !!bad);
+      if (r.name || r.phone) tot += priceOf(r.bus || d.bus) || 0;
+      if (cnt[r.phone] > 1) setErr(r.tr, 'الرقم متكرر في نفس المجموعة'); else if (r.tr.dataset.err === 'الرقم متكرر في نفس المجموعة') setErr(r.tr, '');
+    });
+    $('#gTot').textContent = `${fmt(rs.length)} شاب · ${fmt(tot)} ج`;
+  };
+  const setErr = (tr, msg) => {
+    tr.dataset.err = msg || '';
+    let nx = tr.nextElementSibling;
+    if (nx && nx.classList.contains('gerr')) { if (!msg) nx.remove(); else nx.firstChild.textContent = msg; return; }
+    if (msg) { const e = document.createElement('tr'); e.className = 'gerr'; e.innerHTML = '<td colspan="6"></td>'; e.firstChild.textContent = msg; tr.after(e); }
+  };
+  tb.addEventListener('input', calc);
+  tb.addEventListener('change', calc);
+  tb.addEventListener('click', e => { const x = e.target.closest('button.x'); if (!x) return; const tr = x.closest('tr'); setErr(tr, ''); tr.remove(); if (!realRows().length) addRow(true); renum(); calc(); });
+  tb.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return; e.preventDefault();
+    const tr = e.target.closest('tr');
+    if (e.target.classList.contains('gn')) { $('.gp', tr).focus(); return; }
+    if (e.target.classList.contains('gp')) { let nx = tr.nextElementSibling; while (nx && nx.classList.contains('gerr')) nx = nx.nextElementSibling; nx ? $('.gn', nx).focus() : addRow(true); }
+  });
+  // فحص الرقم لو متسجل قبل كده (لما يخرج من الخانة)
+  tb.addEventListener('focusout', async e => {
+    if (!e.target.classList.contains('gp')) return;
+    const tr = e.target.closest('tr'), p = normP(e.target.value);
+    if (!/^01[0125]\d{8}$/.test(p)) return;
+    try { const r = await api('checkPhone', { phone: p }); if (normP($('.gp', tr).value) !== p) return;
+      if (r.exists) { $('.gp', tr).classList.add('bad'); setErr(tr, `متسجل قبل كده باسم ${r.name} (سيريال ${r.id})`); } else if (/متسجل قبل كده/.test(tr.dataset.err || '')) setErr(tr, '');
+    } catch (x) {}
+  });
+  gf.addEventListener('change', calc);
+  $('#gAdd').onclick = () => addRow(true);
+  for (let i = 0; i < 5; i++) addRow(i === 0);
+  $('#gSave').onclick = e => {
+    const d = formData(gf), rows = rowsData().filter(r => r.name || r.phone);
+    const msg = t => { $('#gMsg').innerHTML = t ? `<div class="msg bad">${esc(t)}</div>` : ''; };
+    if (!d.region) return msg('اختار المنطقة');
+    if (!d.church) return msg('اختار الإبراشية');
+    if (!d.bus) return msg('اختار المواصلات للمجموعة');
+    if (!d.pay) return msg('اختار وسيلة الدفع للمجموعة');
+    if (!rows.length) return msg('اكتب شاب واحد على الأقل');
+    msg('');
+    busy(e.currentTarget, async () => {
+      try {
+        const r = await api('addGroup', { region: d.region, church: d.church, bus: d.bus, pay: d.pay, rows: rows.map(x => ({ name: x.name, phone: x.phone, bus: x.bus, pay: x.pay })) });
+        try { localStorage.setItem('confSticky', JSON.stringify({ region: d.region, church: d.church, bus: d.bus, pay: d.pay })); } catch (x) {}
+        r.saved.forEach(x => { S.bookings.push(x.booking); const tr = rows[x.i].tr; setErr(tr, ''); tr.remove(); });
+        r.failed.forEach(x => setErr(rows[x.i].tr, x.error));
+        if (!realRows().length) addRow(false);
+        renum(); calc();
+        if (r.saved.length) {
+          const ids = r.saved.map(x => Number(x.booking.id)), tot = r.saved.reduce((a, x) => a + x.booking.paid, 0);
+          $('#gDone').hidden = false;
+          $('#gDone').innerHTML = `<div class="lastok"><div class="ser"><small>السيريالات</small><b style="font-size:20px;white-space:nowrap">${ids.length > 1 ? 'من ' + Math.min(...ids) + ' لـ ' + Math.max(...ids) : ids[0]}</b></div><div><b style="font-size:18px">✓ اتسجل ${fmt(r.saved.length)} شاب — ${esc(d.church)}</b><div class="mut">اتدفع ${fmt(tot)} ج</div>
+            <div class="small" style="margin-top:6px">${r.saved.map(x => `<span class="pill off" style="margin:2px">${esc(x.booking.id)} · ${esc(x.booking.name)}</span>`).join('')}</div></div></div>`;
+          toast(`✓ اتسجل ${r.saved.length} شاب`);
+        }
+        if (r.failed.length) msg(`فيه ${r.failed.length} صف ما اتحفظش — السبب مكتوب تحت كل واحد، صلّحه واحفظ تاني.`);
+        refresh().catch(() => {});
+      } catch (x) { msg(x.message); }
+    });
+  };
 }
 
 /* ---------------- users ---------------- */

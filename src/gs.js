@@ -339,6 +339,10 @@ var GS = {
     var c = SHEETS[t];
     sheet_(t).appendRow(c.cols.map(function (k) { return toCell_(k, obj[k], t); }));
   },
+  insertMany: function (t, objs) {
+    var c = SHEETS[t], sh = sheet_(t), r = sh.getLastRow() + 1;
+    sh.getRange(r, 1, objs.length, c.cols.length).setValues(objs.map(function (o) { return c.cols.map(function (k) { return toCell_(k, o[k], t); }); }));
+  },
   rowOf_: function (t, key, val) {
     var c = SHEETS[t], s = sheet_(t), n = s.getLastRow(), col = c.cols.indexOf(key) + 1;
     if (n < 2) return -1;
