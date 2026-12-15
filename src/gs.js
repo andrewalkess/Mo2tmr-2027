@@ -18,6 +18,7 @@ var SHEETS = {
     text: ['E:F', 'H:H'] },
   log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] },
   requests: { name: 'Requests', cols: REQ_COLS, head: ['رقم الطلب','وقت الطلب','الخادم','الاسم','الموبايل','الإبراشية','المنطقة','المواصلات','وسيلة الدفع','الحالة','السيريال','وقت التأكيد/الرفض','بواسطة','سبب الرفض','صورة الإيصال','صورة البطاقة'], text: ['A:A', 'B:B', 'E:E', 'K:L'] },
+  housing: { name: 'Housing', cols: HOUSING_COLS, head: ['السيريال','الاسم','الإبراشية','المبنى','الأوضة','وقت التسكين','سكّنه'], text: ['A:A', 'E:F'] },
   online: { name: 'Online', cols: ONLINE_COLS, head: ['كود الحجز (الفورم)','السيريال','وقت التأكيد','أكّده','المدفوع','وسيلة الدفع','الاسم','الموبايل'], text: ['A:A', 'B:B', 'C:C', 'H:H'] }
 };
 var OLD_BOOK_HEAD_MARK = 'السن'; // لو العمود ده موجود يبقى التاب بالترتيب القديم
@@ -30,12 +31,15 @@ var CELL_MAPS = (function () {
 function toCell_(k, v, t) {
   if (k === 'phone' && v) return "'" + String(v); // نص عشان الصفر اللي في الأول مايضيعش
   if (Array.isArray(v)) return v.join(' | ');
+  if (t === 'housing' && k === 'building') return HOUSE_NAMES_[v] || v;
   if (k === 'status' && t === 'requests') return REQ_STATUS[v] || v;
   var m = CELL_MAPS[k];
   if (m && m[String(v)] != null) return m[String(v)];
   return v == null ? '' : v;
 }
+var HOUSE_NAMES_ = {};
 function fromCell_(k, v, t) {
+  if (t === 'housing' && k === 'building') { for (var hb in HOUSE_NAMES_) if (HOUSE_NAMES_[hb] === v) return hb; return v; }
   if (v instanceof Date) v = Utilities.formatDate(v, TIMEZONE, 'yyyy-MM-dd HH:mm');
   if (k === 'region' && (v === 'القاهرة' || v === 'الجيزة')) return 'cairo'; // المنطقتين اتدمجوا
   if (k === 'checkin' || k === 'selfLink') return v === true || v === 'نعم' || v === 'true';
@@ -397,6 +401,15 @@ var GS = {
     var b = DriveApp.getFileById(id).getBlob(); return { b64: Utilities.base64Encode(b.getBytes()), mime: b.getContentType() };
   },
   driveUrl: function () { var f = driveRoot_(false); return f ? f.getUrl() : ''; },
+  // تخطيط المباني والغرف (Script Properties)
+  getHousing: function () { var raw = PropertiesService.getScriptProperties().getProperty('housing'), h = {}; try { h = JSON.parse(raw) || {}; } catch (e) {} HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); return h; },
+  setHousing: function (h) { PropertiesService.getScriptProperties().setProperty('housing', JSON.stringify(h)); HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); },
+  // بيكتب التاب كله من الأول (التسكين كله بيتكتب مرة واحدة)
+  replaceAll: function (t, objs) {
+    var c = SHEETS[t], sh = sheet_(t), n = sh.getLastRow();
+    if (n > 1) sh.getRange(2, 1, n - 1, c.cols.length).clearContent();
+    if (objs.length) sh.getRange(2, 1, objs.length, c.cols.length).setValues(objs.map(function (o) { return c.cols.map(function (k) { return toCell_(k, o[k], t); }); }));
+  },
   formRows: function (url) { return formRows_(url); },
   formUpdate: function (url, code, upd) { formUpdate_(url, code, upd); },
   attendance: function () { return readAtt_(attLayout_()); },

@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v16';
+  var KEY = 'confDemo_v17';
   var db, FILES = {};
   try { FILES = JSON.parse(sessionStorage.getItem('confDemoFiles')) || {}; } catch (e) {}
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
@@ -27,6 +27,9 @@ var Demo = (function () {
     saveFile: function (sub, name, b64) { var k = 'demo://' + Math.random().toString(36).slice(2); FILES[k] = b64; try { sessionStorage.setItem('confDemoFiles', JSON.stringify(FILES)); } catch (e) {} return k; },
     readFile: function (url) { if (!FILES[url]) throw { msg: 'في وضع التجربة الصور بتتمسح لما تعمل ريفريش' }; return { b64: FILES[url], mime: 'image/jpeg' }; },
     driveUrl: function () { return 'https://drive.google.com/'; },
+    getHousing: function () { return JSON.parse(JSON.stringify(db.housingLayout || {})); },
+    setHousing: function (h) { db.housingLayout = JSON.parse(JSON.stringify(h)); save(); },
+    replaceAll: function (t, objs) { db[t] = JSON.parse(JSON.stringify(objs)); save(); },
     formRows: function () { return JSON.parse(JSON.stringify(db.form || [])); },
     formUpdate: function (url, code, u) { (db.form || []).forEach(function (r) { if (r.code === code) { if (u.status) r.status = u.status; if (u.paid) r.paidFlag = true; if (u.amount !== undefined) r.paidAmount = u.amount; if (u.note) r.notes = (r.notes ? r.notes + ' | ' : '') + u.note; } }); save(); },
     attendance: function () { db.att = db.att || { buses: {}, house: [] }; return JSON.parse(JSON.stringify(db.att)); },
@@ -64,6 +67,9 @@ var Demo = (function () {
       ['TLT-0004', 'بيتر سامي', '01144445555', '30306301234567', 'ذكر', 26, 'القاهرة', 'حلوان', 'آداب', 'العذراء حلوان', 'أبونا داود', '01000000004', 'من غير باص (950 جنيه)', 950, 'مرفوض', 'السن 26 سنة']]
       .map(function (x) { return { code: x[0], ts: now(), name: x[1], phone: x[2], nid: x[3], gender: x[4], birth: '', age: x[5], gov: x[6], university: x[7], faculty: x[8], church: x[9], father: x[10], fatherPhone: x[11], facebook: 'https://facebook.com/', idCard: 'https://drive.google.com/', uniCard: '', transport: x[12], fee: x[13], status: x[14], reason: x[15], contacted: false, paidFlag: false, paidAmount: '', notes: '' }; });
     db.requests = [['r1', 'يوسف عادل نصيف', '01277778888', 'bus', 'bank'], ['r2', 'مارينا سمير', '01566667777', 'self', 'orange']].map(function (x) { return { id: x[0], at: now(), servant: 'mina', name: x[1], phone: x[2], church: 'القاهرة', region: 'cairo', bus: x[3], pay: x[4], status: 'pending', bookingId: '', handledAt: '', handledBy: '', note: '' }; });
+    db.housingLayout = { published: false, buildings: [
+      { id: 'b1', name: 'المبنى الكبير', rooms: [101, 102, 103, 104, 105, 106, 201, 202, 203, 204, 205, 206].map(function (n) { return { no: String(n), beds: n % 2 ? 4 : 6 }; }) },
+      { id: 'b2', name: 'مبنى الخدمات', rooms: [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return { no: String(n), beds: 3 }; }) }] };
     db.log.push({ at: now(), user: 'admin', action: 'بداية وضع التجربة', target: '', details: 'بيانات تجريبية' });
     save();
   }

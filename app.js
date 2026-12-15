@@ -31,6 +31,7 @@ const I = {
   down: '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
+  bed: '<path d="M3 18V7M3 14h18v4M21 18v-4a3 3 0 0 0-3-3h-8v3"/><circle cx="7" cy="11" r="2"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'
 };
@@ -181,7 +182,7 @@ function views() {
   // مشاهدة فقط: لوحة التحكم والحجوزات (وحسابي عشان يغيّر كلمة السر)
   if (isViewer()) return [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['account', 'حسابي', 'user']];
   return isAdmin()
-    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe']].concat(S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['checkin', 'الحضور', 'check'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']])
+    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe']].concat(S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['checkin', 'الحضور', 'check'], ['housing', 'التسكين', 'bed'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']])
     : [['add', 'حجز جديد', 'plus']].concat(S.user && S.user.selfLink && S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['bookings', 'حجوزاتي', 'list']], S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
 }
 function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}${k === 'requests' && S.reqPending ? `<em class="badge">${fmt(S.reqPending)}</em>` : ''}</a>`).join(''); }
@@ -193,7 +194,7 @@ function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (sv ? 'servants' : v)));
   const m = $('#main'); m.innerHTML = '';
   if (sv) { vServant(m, sv); window.scrollTo(0, 0); return; }
-  ({ requests: vRequests, online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
+  ({ housing: vHousing, requests: vRequests, online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -682,6 +683,156 @@ function credDlg(name, user, pw) {
   $('#wa', m.el).href = 'https://wa.me/?text=' + encodeURIComponent(txt);
   $('#cX', m.el).onclick = m.close;
   $('#cp', m.el).onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); } catch (e) { toast('انسخ النص يدوي', 'bad'); } };
+}
+
+/* ---------------- التسكين ---------------- */
+const HS = { sel: new Set(), q: '', dio: '', bld: '', data: null };
+const roomsLink = () => location.origin + location.pathname + '?room';
+// «101-110: 4» ↔ قايمة أوض
+const parseRooms = txt => {
+  const out = [], errs = [];
+  String(txt || '').split('\n').map(l => l.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).trim()).filter(Boolean).forEach(l => {
+    const m = l.match(/^(\S+?)\s*(?:-|–|ل|لـ|to)\s*(\S+?)\s*[:=،,\s]\s*(\d+)/) , one = l.match(/^(\S+?)\s*[:=،,\s]\s*(\d+)\s*(سرير|سراير)?$/);
+    if (m && /^\d+$/.test(m[1]) && /^\d+$/.test(m[2])) { const a = +m[1], b = +m[2]; if (b < a || b - a > 300) { errs.push(l); return; } for (let i = a; i <= b; i++) out.push({ no: String(i), beds: +m[3] }); }
+    else if (one) out.push({ no: one[1].replace(/:$/, ''), beds: +one[2] });
+    else errs.push(l);
+  });
+  return { rooms: out, errs };
+};
+const roomsText = rooms => {
+  const lines = []; let i = 0;
+  while (i < rooms.length) {
+    let j = i; while (j + 1 < rooms.length && /^\d+$/.test(rooms[j + 1].no) && /^\d+$/.test(rooms[j].no) && +rooms[j + 1].no === +rooms[j].no + 1 && rooms[j + 1].beds === rooms[i].beds) j++;
+    lines.push(j > i ? `${rooms[i].no}-${rooms[j].no}: ${rooms[i].beds}` : `${rooms[i].no}: ${rooms[i].beds}`); i = j + 1;
+  }
+  return lines.join('\n');
+};
+function vHousing(m) {
+  m.innerHTML = head('التسكين', 'وزّع الشباب المؤكدين على المباني والأوض', `<button class="btn" id="hsLay">${ico('gear')}المباني والغرف</button><button class="btn" id="hsAuto">⚡ تسكين تلقائي</button><button class="btn" id="hsX">Excel</button><button class="btn" id="hsRf">${ico('refresh')}تحديث</button>`) + '<div id="hsBody"><div class="empty"><span class="spin"></span></div></div>';
+  const load = btn => busy(btn, async () => { try { HS.data = await api('houseData'); draw(); } catch (e) { $('#hsBody').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; } });
+  const draw = () => {
+    const D = HS.data, L = D.layout, at = {}, occ = {};
+    D.placed.forEach(p => { at[p.id] = p; (occ[p.building + '|' + p.room] = occ[p.building + '|' + p.room] || []).push(p.id); });
+    const ppl = {}; D.people.forEach(p => { ppl[p.id] = p; });
+    [...HS.sel].forEach(id => { if (!ppl[id]) HS.sel.delete(id); });
+    if (!L.buildings.length) { $('#hsBody').innerHTML = `<div class="card empty"><p>لسه ماضفتش المباني والأوض.</p><button class="btn pri" id="hsLay2">ضيف المباني والغرف</button></div>`; $('#hsLay2').onclick = () => layoutDlg(L, () => load()); return; }
+    if (!L.buildings.some(b => b.id === HS.bld)) HS.bld = L.buildings[0].id;
+    let beds = 0; L.buildings.forEach(b => b.rooms.forEach(r => { beds += r.beds; }));
+    const un = D.people.filter(p => !at[p.id]), dios = [...new Set(D.people.map(p => p.church))].sort();
+    const q = HS.q.trim().toLowerCase(), shown = un.filter(p => (!HS.dio || p.church === HS.dio) && (!q || p.name.toLowerCase().includes(q) || p.id === q)).sort((a, b) => a.church.localeCompare(b.church) || Number(a.id) - Number(b.id));
+    const B = L.buildings.find(b => b.id === HS.bld), nm = id => (ppl[id] || {}).name || id;
+    const selAssigned = [...HS.sel].filter(id => at[id]).length;
+    $('#hsBody').innerHTML = `
+      <div class="kpis" style="margin-bottom:14px">
+        <div class="card kpi"><span>السراير</span><b>${fmt(beds)}</b></div><div class="card kpi"><span>متسكنين</span><b style="color:var(--ok)">${fmt(D.placed.length)}</b></div>
+        <div class="card kpi"><span>لسه</span><b style="color:${un.length ? 'var(--warn)' : 'inherit'}">${fmt(un.length)}</b></div><div class="card kpi"><span>سراير فاضية</span><b>${fmt(beds - D.placed.length)}</b></div></div>
+      <div class="card pubcard"><label class="switch"><input type="checkbox" id="hsPub" ${L.published ? 'checked' : ''}><span class="knob"></span><b>الشباب يقدروا يعرفوا تسكينهم بالسيريال</b></label>
+        <div class="small mut">${L.published ? 'شغال — ابعت اللينك للشباب:' : 'مقفول — شغّله لما تخلّص التسكين.'}</div>
+        ${L.published ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="linkbox" dir="ltr" style="flex:1;min-width:200px">${esc(roomsLink())}</span><button class="btn sm" id="hsCp">نسخ</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('اعرف تسكينك في ' + S.settings.title + ' — اكتب رقم السيريال بتاعك هنا:\n' + roomsLink())}">💬 واتساب</a></div>` : ''}</div>
+      <div class="selbar" ${HS.sel.size ? '' : 'hidden'}><b>مختار ${fmt(HS.sel.size)}</b><span class="mut small">دوس على أوضة عشان تسكّنهم فيها</span><span style="flex:1"></span>${selAssigned ? `<button class="btn sm" id="hsUn" style="color:var(--bad)">شيل ${fmt(selAssigned)} من أوضهم</button>` : ''}<button class="btn sm" id="hsClr">إلغاء الاختيار</button></div>
+      <div class="hsgrid">
+        <div class="card hsun"><h3>مش متسكنين <span class="mut">(${fmt(un.length)})</span></h3>
+          <div class="tools"><div class="search">${ico('search')}<input id="hsQ" placeholder="الاسم أو السيريال" value="${esc(HS.q)}"></div></div>
+          <select id="hsDio" style="margin-top:8px"><option value="">كل الإبراشيات</option>${dios.map(d => `<option ${d === HS.dio ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
+          ${shown.length ? `<button class="btn sm ghost" id="hsAll" style="margin-top:8px">اختار الـ ${fmt(shown.length)} الظاهرين</button>` : ''}
+          <div class="hslist">${shown.length ? shown.map(p => `<label class="${HS.sel.has(p.id) ? 'on' : ''}"><input type="checkbox" data-id="${esc(p.id)}" ${HS.sel.has(p.id) ? 'checked' : ''}><span><b>${esc(p.name)}</b><small>${esc(p.church)} · ${esc(p.id)}</small></span></label>`).join('') : `<div class="empty small">${un.length ? 'مفيش نتايج' : '✓ كله اتسكن'}</div>`}</div></div>
+        <div><div class="citabs" style="grid-template-columns:repeat(${L.buildings.length},1fr)">${L.buildings.map(b => { let c = 0, n = 0; b.rooms.forEach(r => { c += r.beds; n += (occ[b.id + '|' + r.no] || []).length; }); return `<button data-b="${esc(b.id)}" class="${b.id === HS.bld ? 'on' : ''}">${esc(b.name)} <span>${fmt(n)}/${fmt(c)}</span></button>`; }).join('')}</div>
+          <div class="rooms">${B.rooms.map(r => { const ids = occ[B.id + '|' + r.no] || [], full = ids.length >= r.beds;
+            return `<div class="room ${full ? 'full' : ''} ${HS.sel.size ? 'target' : ''}" data-room="${esc(r.no)}"><div class="rh"><b>أوضة ${esc(r.no)}</b><span class="${full ? '' : 'mut'}">${fmt(ids.length)}/${fmt(r.beds)}</span></div>
+              <div class="bar"><i style="width:${Math.min(100, ids.length / r.beds * 100)}%"></i></div>
+              <div class="chipsr">${ids.map(id => `<button class="pchip ${HS.sel.has(id) ? 'on' : ''}" data-id="${esc(id)}" title="${esc((ppl[id] || {}).church || '')}">${esc(nm(id))}</button>`).join('')}${'<i class="slot"></i>'.repeat(Math.max(0, r.beds - ids.length))}</div></div>`; }).join('')}</div></div>
+      </div>`;
+    const toggle = id => { HS.sel.has(id) ? HS.sel.delete(id) : HS.sel.add(id); draw(); };
+    $('#hsQ').oninput = e => { HS.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = $('#hsQ'); i.focus(); i.setSelectionRange(pos, pos); };
+    $('#hsDio').onchange = e => { HS.dio = e.target.value; draw(); };
+    $('#hsAll') && ($('#hsAll').onclick = () => { shown.forEach(p => HS.sel.add(p.id)); draw(); });
+    $('#hsClr').onclick = () => { HS.sel.clear(); draw(); };
+    $('#hsUn') && ($('#hsUn').onclick = e => busy(e.currentTarget, async () => { try { await api('houseUnassign', { ids: [...HS.sel].filter(id => at[id]) }); HS.sel.clear(); HS.data = await api('houseData'); draw(); } catch (x) { toast(x.message, 'bad'); } }));
+    $('#hsCp') && ($('#hsCp').onclick = async () => { try { await navigator.clipboard.writeText(roomsLink()); toast('اتنسخ'); } catch (e) { toast('انسخه يدوي', 'bad'); } });
+    $('#hsPub').onchange = async e => { try { await api('housePublish', { on: e.target.checked }); HS.data.layout.published = e.target.checked; draw(); toast(e.target.checked ? 'الشباب يقدروا يشوفوا تسكينهم دلوقتي' : 'اتقفل'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
+    $$('.hslist input', m).forEach(c => c.onchange = () => toggle(c.dataset.id));
+    $$('.citabs button[data-b]', m).forEach(b => b.onclick = () => { HS.bld = b.dataset.b; draw(); });
+    $('.rooms', m).addEventListener('click', e => {
+      const ch = e.target.closest('.pchip'); if (ch) { toggle(ch.dataset.id); return; }
+      const rm = e.target.closest('.room'); if (!rm) return;
+      if (!HS.sel.size) { toast('اختار شباب الأول من القايمة أو من الأوض', 'bad'); return; }
+      rm.classList.add('busy');
+      (async () => { try { await api('houseAssign', { ids: [...HS.sel], building: HS.bld, room: rm.dataset.room }); HS.sel.clear(); HS.data = await api('houseData'); draw(); } catch (x) { rm.classList.remove('busy'); toast(x.message, 'bad'); } })();
+    });
+  };
+  $('#hsRf').onclick = e => load(e.currentTarget);
+  $('#hsLay').onclick = () => HS.data && layoutDlg(HS.data.layout, () => load());
+  $('#hsAuto').onclick = async e => {
+    if (!HS.data) return;
+    const sel = [...HS.sel].filter(id => !HS.data.placed.some(p => p.id === id));
+    const scope = sel.length ? `الـ ${fmt(sel.length)} اللي انت مختارهم` : 'كل اللي لسه مش متسكنين';
+    if (await ask('تسكين تلقائي', `هيسكّن ${scope} في الأوض الفاضية، وكل إبراشية مع بعض قد ما ينفع. اللي متسكنين خلاص مش هيتحركوا، وتقدر تعدّل بعدها.`, 'سكّن') == null) return;
+    busy(e.currentTarget, async () => { try { const r = await api('houseAuto', { ids: sel }); HS.sel.clear(); toast(`اتسكن ${fmt(r.placed)}${r.left ? ` — ${fmt(r.left)} مالهمش مكان` : ''}`, r.left ? 'bad' : ''); HS.data = await api('houseData'); draw(); } catch (x) { toast(x.message, 'bad'); } });
+  };
+  $('#hsX').onclick = () => {
+    if (!window.XLSX || !HS.data) { toast('ثانية واحدة… المكتبة لسه بتحمل', 'bad'); return; }
+    const D = HS.data, bn = {}, ppl = {}; D.layout.buildings.forEach(b => { bn[b.id] = b.name; }); D.people.forEach(p => { ppl[p.id] = p; });
+    const order = {}; let i = 0; D.layout.buildings.forEach(b => b.rooms.forEach(r => { order[b.id + '|' + r.no] = i++; }));
+    const rows = D.placed.slice().sort((a, b) => order[a.building + '|' + a.room] - order[b.building + '|' + b.room] || Number(a.id) - Number(b.id))
+      .map(p => ({ 'المبنى': bn[p.building], 'الأوضة': p.room, 'السيريال': Number(p.id), 'الاسم': (ppl[p.id] || {}).name, 'الإبراشية': (ppl[p.id] || {}).church }));
+    const un = D.people.filter(p => !D.placed.some(x => x.id === p.id)).map(p => ({ 'السيريال': Number(p.id), 'الاسم': p.name, 'الإبراشية': p.church }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'التسكين');
+    D.layout.buildings.forEach(b => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.filter(r => r['المبنى'] === b.name)), b.name.replace(/[\[\]\*\?\/\\:]/g, ' ').slice(0, 31)));
+    if (un.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(un), 'مش متسكنين');
+    wb.Workbook = { Views: [{ RTL: true }] }; XLSX.writeFile(wb, `التسكين ${S.settings.title}.xlsx`);
+  };
+  load();
+}
+function layoutDlg(L, done) {
+  let bl = L.buildings.length ? L.buildings.map(b => ({ id: b.id, name: b.name, txt: roomsText(b.rooms) })) : [{ id: '', name: 'مبنى 1', txt: '' }];
+  const md = modal({ title: 'المباني والغرف', body: '<div id="ldB"></div>', foot: `<button class="btn pri" id="ldS">حفظ</button><button class="btn" id="ldAdd">${ico('plus')}مبنى</button><button class="btn" id="ldX">رجوع</button>` });
+  const draw = () => {
+    $('#ldB', md.el).innerHTML = `<p class="small mut" style="margin-top:0">كل سطر أوضة: <bdi dir="ltr"><b>101: 4</b></bdi> يعني أوضة 101 فيها 4 سراير. ولمجموعة أوض ورا بعض: <bdi dir="ltr"><b>101-120: 4</b></bdi>.</p>` +
+      bl.map((b, i) => { const p = parseRooms(b.txt), beds = p.rooms.reduce((a, r) => a + r.beds, 0);
+        return `<fieldset class="ldb" data-i="${i}"><div style="display:flex;gap:8px;align-items:end"><label class="f" style="flex:1">اسم المبنى<input class="ldn" value="${esc(b.name)}"></label>${bl.length > 1 ? `<button class="btn sm" data-del="${i}" style="color:var(--bad);min-height:46px">مسح المبنى</button>` : ''}</div>
+          <label class="f" style="margin-top:8px">الأوض<textarea class="ldt" rows="6" dir="ltr" placeholder="101-110: 4&#10;111: 6&#10;201-215: 3">${esc(b.txt)}</textarea></label>
+          <div class="small ${p.errs.length ? '' : 'mut'} ldsum" style="${p.errs.length ? 'color:var(--bad)' : ''}">${p.errs.length ? 'سطر مش مفهوم: ' + esc(p.errs[0]) : `${fmt(p.rooms.length)} أوضة · ${fmt(beds)} سرير`}</div></fieldset>`; }).join('');
+    $$('.ldb', md.el).forEach(fs => {
+      const i = +fs.dataset.i;
+      $('.ldn', fs).oninput = e => { bl[i].name = e.target.value; };
+      $('.ldt', fs).oninput = e => { bl[i].txt = e.target.value; const p = parseRooms(e.target.value), s2 = $('.ldsum', fs); s2.style.color = p.errs.length ? 'var(--bad)' : ''; s2.className = 'small ldsum' + (p.errs.length ? '' : ' mut'); s2.textContent = p.errs.length ? 'سطر مش مفهوم: ' + p.errs[0] : `${fmt(p.rooms.length)} أوضة · ${fmt(p.rooms.reduce((a, r) => a + r.beds, 0))} سرير`; };
+    });
+    $$('[data-del]', md.el).forEach(x => x.onclick = () => { bl.splice(+x.dataset.del, 1); draw(); });
+  };
+  draw();
+  $('#ldX', md.el).onclick = md.close;
+  $('#ldAdd', md.el).onclick = () => { bl.push({ id: '', name: 'مبنى ' + (bl.length + 1), txt: '' }); draw(); };
+  $('#ldS', md.el).onclick = e => {
+    const out = [];
+    for (const b of bl) { const p = parseRooms(b.txt); if (p.errs.length) { toast(`${b.name}: سطر مش مفهوم «${p.errs[0]}»`, 'bad'); return; } if (!p.rooms.length) { toast(`${b.name}: مفيش أوض`, 'bad'); return; } out.push({ id: b.id, name: b.name.trim(), rooms: p.rooms }); }
+    busy(e.currentTarget, async () => { try { await api('houseLayout', { buildings: out }); md.close(); toast('اتحفظ'); done && done(); } catch (x) { toast(x.message, 'bad'); } });
+  };
+}
+/* صفحة الشاب: ?room → يكتب السيريال ويعرف المبنى والأوضة */
+async function showRoomLookup() {
+  const P = $('#selfreg'); $('#login').hidden = true; $('#app').hidden = true; $('#boot').hidden = true; P.hidden = false;
+  P.innerHTML = '<div class="loading"><span class="spin"></span>جاري التحميل…</div>';
+  let info; try { info = await api('roomLookup', {}); } catch (e) { P.innerHTML = `<div class="sr"><div class="card sr-card"><p class="msg bad">${esc(e.message)}</p></div></div>`; return; }
+  document.title = info.title + ' — التسكين';
+  P.innerHTML = `<div class="sr"><header class="sr-head"><div class="brand"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i>${esc(info.title)}</div><p>اعرف مكانك في المبيت</p></header><div class="card sr-card">
+    ${info.published ? `<h2>التسكين</h2><form id="rlf" class="grid" novalidate style="margin-top:12px"><label class="f full">رقم السيريال بتاعك<input name="id" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="مثلاً 245" style="font-size:22px;text-align:center"></label><button class="btn pri full" id="rlGo" style="min-height:52px;font-size:18px">اعرف أوضتي</button></form><div id="rlr" style="margin-top:16px"></div>`
+      : `<h2>التسكين لسه ماتعلنش</h2><p class="mut">هيتعلن قريب — جرّب تاني بعدين.</p>`}</div></div>`;
+  const f = $('#rlf'); if (!f) return;
+  $('[name=id]', f).focus();
+  f.onsubmit = e => {
+    e.preventDefault();
+    busy($('#rlGo'), async () => {
+      const box = $('#rlr');
+      try {
+        const r = await api('roomLookup', { id: formData(f).id });
+        box.innerHTML = r.notFound ? '<div class="msg bad">مفيش حجز مؤكد بالسيريال ده. اتأكد من الرقم.</div>'
+          : r.none ? `<div class="msg">أهلاً ${esc(r.name)} — لسه ماتسكنتش. اسأل الخادم بتاعك.</div>`
+          : r.room ? `<div class="roomres"><div class="small mut">${esc(r.name)} · سيريال ${esc(r.id)}</div><div class="rb">${esc(r.building)}</div><div class="rr"><small>أوضة</small><b>${esc(r.room)}</b></div>${r.mates.length ? `<div class="small" style="margin-top:12px"><b>معاك في الأوضة:</b> ${r.mates.map(esc).join('، ')}</div>` : ''}</div>`
+          : '<div class="msg bad">اكتب رقم السيريال</div>';
+      } catch (x) { box.innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+    });
+  };
 }
 
 /* ---------------- لينك تسجيل الشباب ---------------- */
@@ -1226,5 +1377,5 @@ if (!LIVE) {
   $('#demoReset').onclick = () => { Demo.reset(); endSession(); toast('رجعت البيانات التجريبية'); };
 }
 const RCODE = new URLSearchParams(location.search).get('r');
-if (RCODE) showSelfReg(RCODE); else if (S.token) start(); else showLogin();
+if (RCODE) showSelfReg(RCODE); else if (new URLSearchParams(location.search).has('room')) showRoomLookup(); else if (S.token) start(); else showLogin();
 })();
