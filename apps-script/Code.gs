@@ -30,7 +30,7 @@ var BOOK_COLS = ['id','createdAt','name','phone','region','church','bus','pay','
 var OLD_BOOK_COLS = ['id','createdAt','name','phone','church','region','age','gender','paid','status','notes','servant','updatedAt','updatedBy','cancelReason','bus','price','refund','pay'];
 var USER_COLS = ['username','name','role','region','passHash','salt','active','createdAt','checkin','dioceses','selfLink','linkCode'];
 // طلبات التسجيل اللي الشباب بيبعتوها بنفسهم من لينك الخادم
-var REQ_COLS = ['id','at','servant','name','phone','church','region','bus','pay','status','bookingId','handledAt','handledBy','note'];
+var REQ_COLS = ['id','at','servant','name','phone','church','region','bus','pay','status','bookingId','handledAt','handledBy','note','receipt','idCard'];
 var REQ_STATUS = { pending: 'مستني التأكيد', confirmed: 'اتأكد', rejected: 'اترفض' };
 var LOG_COLS  = ['at','user','action','target','details'];
 // تسجيل الـ Online (الشباب بيسجلوا بنفسهم → الأدمن بيأكد بعد الدفع)
@@ -222,7 +222,7 @@ function Core(A) {
     if (!x || !s.selfReg || !isActive(x) || !hasLink(x)) err('اللينك ده مش شغال — اسأل الخادم بتاعك على اللينك الجديد');
     return x;
   }
-  function reqOut(r, names) { return { id: r.id, at: r.at, servant: r.servant, servantName: names ? names[r.servant] || r.servant : '', name: r.name, phone: r.phone, church: r.church, region: r.region, bus: r.bus, pay: r.pay, price: priceOf(r.bus), status: r.status, bookingId: r.bookingId, handledAt: r.handledAt, handledBy: r.handledBy, note: r.note }; }
+  function reqOut(r, names) { return { id: r.id, at: r.at, servant: r.servant, servantName: names ? names[r.servant] || r.servant : '', name: r.name, phone: r.phone, church: r.church, region: r.region, bus: r.bus, pay: r.pay, price: priceOf(r.bus), status: r.status, bookingId: r.bookingId, handledAt: r.handledAt, handledBy: r.handledBy, note: r.note, hasReceipt: !!r.receipt, hasId: !!r.idCard }; }
   function findReq(id, u) {
     var r = reqs().filter(function (x) { return x.id === String(id); })[0]; if (!r) err('الطلب مش موجود');
     if (u.role !== 'admin' && r.servant !== u.username) err('الطلب ده مش بتاعك');
@@ -266,7 +266,13 @@ function Core(A) {
       var all = reqs(), pend = all.filter(function (r) { return r.phone === b.phone && r.status === 'pending'; })[0];
       if (pend) err('انت بعت طلبك قبل كده وهو مستني تأكيد ' + (findUser(pend.servant) || {}).name + ' — مش محتاج تبعته تاني');
       if (all.filter(function (r) { return r.servant === x.username && r.status === 'pending'; }).length >= 300) err('فيه طلبات كتير مستنية — كلم الخادم بتاعك');
-      var r = { id: newCode().slice(0, 8), at: A.now(), servant: x.username, name: b.name, phone: b.phone, church: b.church, region: b.region, bus: b.bus, pay: b.pay, status: 'pending', bookingId: '', handledAt: '', handledBy: '', note: '' };
+      var img = function (v, what) { v = String(v || ''); if (!v) err('ارفع ' + what); if (v.length > 4000000 || !/^[A-Za-z0-9+\/=]+$/.test(v)) err(what + ' كبيرة أو مش صورة — جرّب صورة تانية'); return v; };
+      var rec = A.saveFile ? img(d.receipt, 'صورة إيصال الدفع') : '', idc = A.saveFile ? img(d.idCard, 'صورة البطاقة') : '';
+      var r = { id: newCode().slice(0, 8), at: A.now(), servant: x.username, name: b.name, phone: b.phone, church: b.church, region: b.region, bus: b.bus, pay: b.pay, status: 'pending', bookingId: '', handledAt: '', handledBy: '', note: '', receipt: '', idCard: '' };
+      if (A.saveFile) {
+        var base = b.name + ' - ' + b.phone;
+        r.receipt = A.saveFile(x.name, base + ' - إيصال.jpg', rec); r.idCard = A.saveFile(x.name, base + ' - بطاقة.jpg', idc);
+      }
       A.insert('requests', r); log('لينك ' + x.username, 'طلب تسجيل من اللينك', '', r.name + ' — ' + r.phone);
       return { ok: true, servant: x.name, price: priceOf(r.bus) };
     },
@@ -286,6 +292,14 @@ function Core(A) {
       var list = reqs().filter(function (r) { return u.role === 'admin' || r.servant === u.username; }).map(function (r) {
         var o = reqOut(r, names), b = r.status === 'pending' && byPhone[r.phone]; if (b) o.dupOf = { id: b.id, name: b.name }; return o; });
       return { list: list.reverse(), selfReg: !!settings().selfReg };
+    },
+    // صورة الإيصال أو البطاقة (من Drive) — للخادم صاحب الطلب أو الأدمن بس
+    reqImage: function (d, u) {
+      if (u.role === 'viewer') err('حسابك مشاهدة بس');
+      var r = reqs().filter(function (x) { return x.id === String(d.id); })[0]; if (!r) err('الطلب مش موجود');
+      if (u.role !== 'admin' && r.servant !== u.username) err('الطلب ده مش بتاعك');
+      var url = d.kind === 'idCard' ? r.idCard : r.receipt; if (!url || !A.readFile) err('مفيش صورة');
+      var f = A.readFile(url); return { b64: f.b64, mime: f.mime, url: u.role === 'admin' ? url : '' };
     },
     reqConfirm: function (d, u) {
       if (u.role === 'viewer') err('حسابك مشاهدة بس');
@@ -317,6 +331,7 @@ function Core(A) {
       if (A.attendance) { var at = A.attendance(), n = 0; for (var k in at.buses) n += (at.buses[k] || []).length; res.stats.busIn = n; res.stats.selfIn = (at.house || []).length; }
       if (u.role === 'admin' || u.role === 'viewer') { res.bookings = list; res.users = users().map(pub).map(function (x) { if (u.role === 'viewer') x.linkCode = ''; return x; }); try { res.onlinePending = onlineItems().filter(function (o) { return o.waiting; }).length; } catch (e) { res.onlinePending = 0; } }
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
+      if (u.role === 'admin' && A.driveUrl) { try { res.driveUrl = A.driveUrl(); } catch (e) {} }
       if (settings().selfReg && (u.role === 'admin' || hasLink(u))) { try { res.reqPending = reqs().filter(function (r) { return r.status === 'pending' && (u.role === 'admin' || r.servant === u.username); }).length; } catch (e) { res.reqPending = 0; } }
       return res;
     },
@@ -602,7 +617,7 @@ var SHEETS = {
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة','تسجيل الحضور','الإبراشيات','لينك تسجيل الشباب','كود اللينك'],
     text: ['E:F', 'H:H'] },
   log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] },
-  requests: { name: 'Requests', cols: REQ_COLS, head: ['رقم الطلب','وقت الطلب','الخادم','الاسم','الموبايل','الإبراشية','المنطقة','المواصلات','وسيلة الدفع','الحالة','السيريال','وقت التأكيد/الرفض','بواسطة','سبب الرفض'], text: ['A:A', 'B:B', 'E:E', 'K:L'] },
+  requests: { name: 'Requests', cols: REQ_COLS, head: ['رقم الطلب','وقت الطلب','الخادم','الاسم','الموبايل','الإبراشية','المنطقة','المواصلات','وسيلة الدفع','الحالة','السيريال','وقت التأكيد/الرفض','بواسطة','سبب الرفض','صورة الإيصال','صورة البطاقة'], text: ['A:A', 'B:B', 'E:E', 'K:L'] },
   online: { name: 'Online', cols: ONLINE_COLS, head: ['كود الحجز (الفورم)','السيريال','وقت التأكيد','أكّده','المدفوع','وسيلة الدفع','الاسم','الموبايل'], text: ['A:A', 'B:B', 'C:C', 'H:H'] }
 };
 var OLD_BOOK_HEAD_MARK = 'السن'; // لو العمود ده موجود يبقى التاب بالترتيب القديم
@@ -631,6 +646,15 @@ function fromCell_(k, v, t) {
   return v;
 }
 
+// فولدر صور الإيصالات والبطاقات على Google Drive (بيتعمل لوحده مرة واحدة، وخاص بيك بس)
+function driveRoot_(create) {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('driveFolder');
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  if (create === false) return null;
+  var t = (GS.getSettings() || {}).title || 'المؤتمر';
+  var nf = DriveApp.createFolder('إيصالات وبطاقات — ' + t); p.setProperty('driveFolder', nf.getId());
+  return nf;
+}
 function styleHead_(s, c) {
   s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
   s.setFrozenRows(1); s.setRightToLeft(true);
@@ -964,6 +988,15 @@ var GS = {
     return o;
   },
   setSettings: function (s) { PropertiesService.getScriptProperties().setProperty(PROPS_KEY, JSON.stringify(s)); },
+  saveFile: function (sub, name, b64) {
+    var root = driveRoot_(), it = root.getFoldersByName(sub), f = it.hasNext() ? it.next() : root.createFolder(sub);
+    return f.createFile(Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg', name)).getUrl();
+  },
+  readFile: function (url) {
+    var id = (String(url).match(/[-\w]{25,}/) || [])[0]; if (!id) throw { msg: 'الصورة مش موجودة' };
+    var b = DriveApp.getFileById(id).getBlob(); return { b64: Utilities.base64Encode(b.getBytes()), mime: b.getContentType() };
+  },
+  driveUrl: function () { var f = driveRoot_(false); return f ? f.getUrl() : ''; },
   formRows: function (url) { return formRows_(url); },
   formUpdate: function (url, code, upd) { formUpdate_(url, code, upd); },
   attendance: function () { return readAtt_(attLayout_()); },
@@ -1018,6 +1051,7 @@ function setup() {
   });
   GS.all('users').forEach(function (u) { servantTab_(u); });
   fixData_();
+  driveRoot_(); // بيطلب صلاحية Drive وبيعمل الفولدر
   moneyTab_();
   attTabs_(Core(GS).settingsForTabs());
   ['Sheet1', 'ورقة1', 'الورقة1'].forEach(function (n) {

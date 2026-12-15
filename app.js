@@ -159,7 +159,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -685,6 +685,27 @@ function credDlg(name, user, pw) {
 }
 
 /* ---------------- لينك تسجيل الشباب ---------------- */
+// تصغير الصورة قبل الرفع (أسرع على النت الضعيف)
+const imgToB64 = (file, max) => new Promise((res, rej) => {
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, (max || 1600) / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('الصورة دي مش بتفتح — صوّرها تاني أو ابعت سكرين شوت')); };
+  im.src = url;
+});
+// عرض صورة الإيصال/البطاقة من Drive
+async function showReqImage(r, kind) {
+  const md = modal({ title: (kind === 'idCard' ? 'بطاقة ' : 'إيصال ') + r.name, body: '<div class="empty"><span class="spin"></span></div>', foot: '<button class="btn" data-x>رجوع</button>' });
+  $('[data-x]', md.el).onclick = md.close;
+  try {
+    const f = await api('reqImage', { id: r.id, kind });
+    $('.body', md.el).innerHTML = `<img class="reqimg" src="data:${esc(f.mime || 'image/jpeg')};base64,${f.b64}" alt="">${f.url ? `<a class="btn sm" style="margin-top:10px" href="${esc(f.url)}" target="_blank" rel="noopener">افتحها في Drive</a>` : ''}`;
+  } catch (x) { $('.body', md.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+}
 const linkUrl = c => location.origin + location.pathname + '?r=' + c;
 const linkMsg = c => `سجّل في ${S.settings.title} من اللينك ده بعد ما تدفع:\n${linkUrl(c)}`;
 const RQ = { tab: 'pending', q: '', list: [] };
@@ -729,6 +750,7 @@ function vRequests(m) {
       <div class="small mut" style="margin-top:6px">بعت الطلب ${esc(r.at)}${adm ? ' · لينك ' + esc(r.servantName) : ''}${r.status === 'confirmed' ? ` · <b style="color:var(--ok)">سيريال ${esc(r.bookingId)}</b> — أكّده ${esc(userName(r.handledBy))}` : ''}${r.status === 'rejected' ? ` · رفضه ${esc(userName(r.handledBy))}${r.note ? ': ' + esc(r.note) : ''}` : ''}</div>
       ${r.dupOf ? `<div class="msg bad" style="margin-top:8px">الرقم ده متسجل في الحجوزات باسم ${esc(r.dupOf.name)} (سيريال ${esc(r.dupOf.id)}) — ارفضه</div>` : ''}
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        ${r.hasReceipt ? '<button class="btn sm" data-img="receipt">🧾 الإيصال</button>' : ''}${r.hasId ? '<button class="btn sm" data-img="idCard">🪪 البطاقة</button>' : ''}
         <a class="btn sm" href="https://wa.me/2${esc(r.phone)}" target="_blank" rel="noopener">💬 واتساب</a><span style="flex:1"></span>
         ${r.status !== 'pending' || isViewer() ? '' : `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="ok" ${r.dupOf ? 'disabled' : ''}>✓ دفع — أكّد</button>`}
       </div></div>`).join('')
@@ -742,6 +764,8 @@ function vRequests(m) {
   $('#rqQ').oninput = e => { RQ.q = e.target.value; draw(); };
   $('#rqRf').onclick = e => load(e.currentTarget);
   $('#rqList').addEventListener('click', async e => {
+    const im = e.target.closest('button[data-img]');
+    if (im) { const r = RQ.list.find(x => x.id === im.closest('.onc').dataset.id); if (r) showReqImage(r, im.dataset.img); return; }
     const a = e.target.closest('button[data-a]'); if (!a) return;
     const r = RQ.list.find(x => x.id === a.closest('.onc').dataset.id); if (!r) return;
     if (a.dataset.a === 'rej') {
@@ -757,6 +781,7 @@ function vRequests(m) {
 function confirmReq(r, done) {
   const md = modal({ title: 'تأكيد ' + r.name, size: 'sm',
     body: `<p class="mut" style="margin-top:0">اتأكد إن الشاب دفع قبل ما تأكّد. تقدر تصلّح أي حاجة غلط.</p>
+    ${r.hasReceipt || r.hasId ? `<div class="rcimgs">${r.hasReceipt ? '<figure data-k="receipt"><span class="spin"></span><figcaption>🧾 الإيصال</figcaption></figure>' : ''}${r.hasId ? '<figure data-k="idCard"><span class="spin"></span><figcaption>🪪 البطاقة</figcaption></figure>' : ''}</div>` : ''}
     <form id="rcf" class="grid" novalidate>
       <label class="f full">الاسم<input name="name" value="${esc(r.name)}"></label>
       <label class="f full">الموبايل<input name="phone" type="tel" inputmode="tel" dir="ltr" value="${esc(r.phone)}"><span class="phint"></span></label>
@@ -766,6 +791,11 @@ function confirmReq(r, done) {
       <div class="full" id="rcm"></div></form>`,
     foot: `<button class="btn pri" id="rcOk">✓ اتدفع — أكّد الحجز</button><button class="btn" id="rcX">رجوع</button>` });
   wirePhone($('[name=phone]', md.el), $('.phint', md.el));
+  $$('.rcimgs figure', md.el).forEach(async fg => {
+    fg.onclick = () => showReqImage(r, fg.dataset.k);
+    try { const f = await api('reqImage', { id: r.id, kind: fg.dataset.k }); $('.spin', fg).outerHTML = `<img src="data:${esc(f.mime || 'image/jpeg')};base64,${f.b64}" alt="">`; }
+    catch (x) { $('.spin', fg).outerHTML = `<div class="small" style="color:var(--bad)">${esc(x.message)}</div>`; }
+  });
   $('#rcX', md.el).onclick = md.close;
   $('#rcOk', md.el).onclick = e => busy(e.currentTarget, async () => {
     const d = formData($('#rcf', md.el));
@@ -798,6 +828,10 @@ async function showSelfReg(code) {
           : `<label class="f full">الإبراشية<select name="church" required><option value="">اختار الإبراشية…</option>${dl.map(g => dl.length > 1 ? `<optgroup label="${esc(g.n)}">${g.list.map(c => `<option>${esc(c)}</option>`).join('')}</optgroup>` : g.list.map(c => `<option>${esc(c)}</option>`).join('')).join('')}</select></label>`}
         <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}">${k === 'bus' ? '🚌 ' : ''}${n}${fees[k] ? ` <span class="mut" style="font-weight:400">— ${fmt(fees[k])} ج</span>` : ''}</label>`).join('')}</div></div>
         <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">دفعت إزاي؟</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}">${n}</label>`).join('')}</div></div>
+        <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">الصور</div><div class="uptiles">
+          <label class="uptile" data-k="receipt"><input type="file" accept="image/*" hidden><span class="ph">🧾</span><b>صورة إيصال الدفع</b><small>سكرين شوت التحويل</small></label>
+          <label class="uptile" data-k="idCard"><input type="file" accept="image/*" hidden><span class="ph">🪪</span><b>صورة البطاقة</b><small>الوش اللي فيه الصورة</small></label></div>
+          <div class="small mut" style="margin-top:6px">الصور بتوصل للخادم والمسؤول بس.</div></div>
         <div style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div>
         <div class="full" id="srm"></div>
         <button class="btn pri full" id="srGo" style="min-height:54px;font-size:18px">ابعت طلب التسجيل</button>
@@ -807,6 +841,17 @@ async function showSelfReg(code) {
     $('#srSt').onclick = status;
     const f = $('#srf'); if (!f) return;
     wirePhone($('[name=phone]', f), $('.phint', f));
+    const pics = {};
+    $$('.uptile', f).forEach(t => {
+      const inp = $('input', t);
+      inp.onchange = async () => {
+        const file = inp.files[0]; inp.value = ''; if (!file) return;
+        t.classList.remove('done', 'err'); t.classList.add('busy');
+        try { const b = await imgToB64(file); pics[t.dataset.k] = b; t.style.setProperty('--bg', `url(data:image/jpeg;base64,${b})`); t.classList.add('done'); $('small', t).textContent = '✓ اترفعت — دوس تغيّرها'; $('#srm').innerHTML = ''; }
+        catch (x) { delete pics[t.dataset.k]; t.classList.add('err'); $('small', t).textContent = x.message; }
+        t.classList.remove('busy');
+      };
+    });
     f.onsubmit = e => {
       e.preventDefault();
       const d = formData(f), msg = t => { $('#srm').innerHTML = t ? `<div class="msg bad">${esc(t)}</div>` : ''; };
@@ -815,9 +860,12 @@ async function showSelfReg(code) {
       if (!d.church) return msg('اختار الإبراشية');
       if (!d.bus) return msg('اختار المواصلات: باص ولا من غير باص');
       if (!d.pay) return msg('اختار دفعت إزاي: بنك ولا أورنج كاش');
+      if (!pics.receipt) return msg('ارفع صورة إيصال الدفع');
+      if (!pics.idCard) return msg('ارفع صورة البطاقة');
       busy($('#srGo'), async () => {
         try {
-          const r = await api('linkSubmit', Object.assign({ code }, d));
+          $('#srm').innerHTML = '<div class="msg">⏳ بيرفع الصور… استنى ثواني</div>';
+          const r = await api('linkSubmit', Object.assign({ code }, d, { receipt: pics.receipt, idCard: pics.idCard }));
           P.innerHTML = shell(`<div class="sr-ok">✓</div><h2 style="text-align:center">طلبك وصل</h2>
             <p style="text-align:center">${esc(info.servant)} هيأكد تسجيلك أول ما يتأكد من الدفع، وهيبعتلك السيريال.</p>
             <div class="msg" style="margin-top:14px"><b>${esc(d.name.trim())}</b> · <span dir="ltr">${esc(cleanPhone(d.phone))}</span> · ${esc(BUS[d.bus])} · ${fmt(r.price || 0)} ج</div>
@@ -1095,6 +1143,7 @@ function vSettings(m) {
       <label class="f">🚌 بالباص (جنيه)<input name="feeBus" type="number" min="0" inputmode="numeric" value="${esc(s.feeBus)}"></label>
       <label class="f">من غير باص (جنيه)<input name="feeSelf" type="number" min="0" inputmode="numeric" value="${esc(s.feeSelf)}"></label></div></div>
     <div class="card"><h3>لينك تسجيل الشباب</h3><label class="switch"><input type="checkbox" name="selfReg" ${s.selfReg ? 'checked' : ''}><span class="knob"></span>الخاصية شغالة</label>
+      ${S.driveUrl ? `<p class="small" style="margin:8px 0 0">📁 صور الإيصالات والبطاقات بتتحفظ في <a href="${esc(S.driveUrl)}" target="_blank" rel="noopener">الفولدر ده على Google Drive</a> (فولدر لكل خادم).</p>` : ''}
       <p class="small mut" style="margin:8px 0 0">كل خادم انت مفعّل له «لينك تسجيل للشباب» من <a href="#users">المستخدمين</a> بياخد لينك يبعته للشباب. الشاب اللي دفع بيسجّل نفسه، والطلب بيروح للخادم يأكده ويطلعله سيريال. لو قفلتها هنا، كل اللينكات بتقف.</p></div>
     <div class="card"><h3>ربط فورم «طاليتشو» (تسجيل الـ Online)</h3><p class="small mut" style="margin:-6px 0 14px">افتح شيت الفورم (اللي فيه تاب «التسجيلات») وانسخ الرابط من فوق والصقه هنا. الشيت لازم يكون على نفس حساب Google بتاع السيستم.</p>
       <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label></div>

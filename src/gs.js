@@ -17,7 +17,7 @@ var SHEETS = {
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة','تسجيل الحضور','الإبراشيات','لينك تسجيل الشباب','كود اللينك'],
     text: ['E:F', 'H:H'] },
   log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] },
-  requests: { name: 'Requests', cols: REQ_COLS, head: ['رقم الطلب','وقت الطلب','الخادم','الاسم','الموبايل','الإبراشية','المنطقة','المواصلات','وسيلة الدفع','الحالة','السيريال','وقت التأكيد/الرفض','بواسطة','سبب الرفض'], text: ['A:A', 'B:B', 'E:E', 'K:L'] },
+  requests: { name: 'Requests', cols: REQ_COLS, head: ['رقم الطلب','وقت الطلب','الخادم','الاسم','الموبايل','الإبراشية','المنطقة','المواصلات','وسيلة الدفع','الحالة','السيريال','وقت التأكيد/الرفض','بواسطة','سبب الرفض','صورة الإيصال','صورة البطاقة'], text: ['A:A', 'B:B', 'E:E', 'K:L'] },
   online: { name: 'Online', cols: ONLINE_COLS, head: ['كود الحجز (الفورم)','السيريال','وقت التأكيد','أكّده','المدفوع','وسيلة الدفع','الاسم','الموبايل'], text: ['A:A', 'B:B', 'C:C', 'H:H'] }
 };
 var OLD_BOOK_HEAD_MARK = 'السن'; // لو العمود ده موجود يبقى التاب بالترتيب القديم
@@ -46,6 +46,15 @@ function fromCell_(k, v, t) {
   return v;
 }
 
+// فولدر صور الإيصالات والبطاقات على Google Drive (بيتعمل لوحده مرة واحدة، وخاص بيك بس)
+function driveRoot_(create) {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('driveFolder');
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  if (create === false) return null;
+  var t = (GS.getSettings() || {}).title || 'المؤتمر';
+  var nf = DriveApp.createFolder('إيصالات وبطاقات — ' + t); p.setProperty('driveFolder', nf.getId());
+  return nf;
+}
 function styleHead_(s, c) {
   s.getRange(1, 1, 1, c.head.length).setValues([c.head]).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
   s.setFrozenRows(1); s.setRightToLeft(true);
@@ -379,6 +388,15 @@ var GS = {
     return o;
   },
   setSettings: function (s) { PropertiesService.getScriptProperties().setProperty(PROPS_KEY, JSON.stringify(s)); },
+  saveFile: function (sub, name, b64) {
+    var root = driveRoot_(), it = root.getFoldersByName(sub), f = it.hasNext() ? it.next() : root.createFolder(sub);
+    return f.createFile(Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg', name)).getUrl();
+  },
+  readFile: function (url) {
+    var id = (String(url).match(/[-\w]{25,}/) || [])[0]; if (!id) throw { msg: 'الصورة مش موجودة' };
+    var b = DriveApp.getFileById(id).getBlob(); return { b64: Utilities.base64Encode(b.getBytes()), mime: b.getContentType() };
+  },
+  driveUrl: function () { var f = driveRoot_(false); return f ? f.getUrl() : ''; },
   formRows: function (url) { return formRows_(url); },
   formUpdate: function (url, code, upd) { formUpdate_(url, code, upd); },
   attendance: function () { return readAtt_(attLayout_()); },
@@ -433,6 +451,7 @@ function setup() {
   });
   GS.all('users').forEach(function (u) { servantTab_(u); });
   fixData_();
+  driveRoot_(); // بيطلب صلاحية Drive وبيعمل الفولدر
   moneyTab_();
   attTabs_(Core(GS).settingsForTabs());
   ['Sheet1', 'ورقة1', 'الورقة1'].forEach(function (n) {

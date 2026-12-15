@@ -4,7 +4,8 @@
    ============================================================ */
 var Demo = (function () {
   var KEY = 'confDemo_v16';
-  var db;
+  var db, FILES = {};
+  try { FILES = JSON.parse(sessionStorage.getItem('confDemoFiles')) || {}; } catch (e) {}
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
   function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
@@ -23,6 +24,9 @@ var Demo = (function () {
     uuid: function () { return Math.random().toString(36).slice(2) + Date.now().toString(36); },
     now: now,
     lock: function (fn) { return fn(); },
+    saveFile: function (sub, name, b64) { var k = 'demo://' + Math.random().toString(36).slice(2); FILES[k] = b64; try { sessionStorage.setItem('confDemoFiles', JSON.stringify(FILES)); } catch (e) {} return k; },
+    readFile: function (url) { if (!FILES[url]) throw { msg: 'في وضع التجربة الصور بتتمسح لما تعمل ريفريش' }; return { b64: FILES[url], mime: 'image/jpeg' }; },
+    driveUrl: function () { return 'https://drive.google.com/'; },
     formRows: function () { return JSON.parse(JSON.stringify(db.form || [])); },
     formUpdate: function (url, code, u) { (db.form || []).forEach(function (r) { if (r.code === code) { if (u.status) r.status = u.status; if (u.paid) r.paidFlag = true; if (u.amount !== undefined) r.paidAmount = u.amount; if (u.note) r.notes = (r.notes ? r.notes + ' | ' : '') + u.note; } }); save(); },
     attendance: function () { db.att = db.att || { buses: {}, house: [] }; return JSON.parse(JSON.stringify(db.att)); },
