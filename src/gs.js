@@ -80,6 +80,7 @@ function migrateBookings_(s) {
 }
 
 /* تاب لكل خادم وأدمن: بيعرض الناس اللي سجلهم من Confirmed لوحده (معادلة QUERY) */
+function SHEET_NAMES_RESERVED_() { return Object.keys(SHEETS).map(function (k) { return SHEETS[k].name; }).concat(['Money', 'Bus', 'House']); }
 function findTab_(username) {
   var key = "where L = '" + String(username).replace(/'/g, '') + "'", found = null; // أول شرط في المعادلة بس
   SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) { var f = sh.getRange(1, 1).getFormula(); if (f && f.indexOf(key) >= 0) found = sh; });
@@ -92,7 +93,8 @@ function servantTab_(u) {
     return;
   }
   var ss = SpreadsheetApp.getActiveSpreadsheet(), key = "L = '" + String(u.username).replace(/'/g, '') + "'";
-  var name = ((u.role === 'admin' ? 'أدمن - ' : 'خادم - ') + (u.name || u.username)).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
+  var name = (u.name || u.username).replace(/[\[\]\*\?\/\\:']/g, ' ').slice(0, 90), found = null;
+  if (SHEET_NAMES_RESERVED_().indexOf(name) >= 0) name += ' (' + u.username + ')'; // ماينفعش ياخد اسم تاب أساسي
   found = findTab_(u.username);
   if (!found) {
     try { found = ss.insertSheet(name); } catch (e) { found = ss.insertSheet(name + ' (' + u.username + ')'); }

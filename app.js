@@ -950,7 +950,7 @@ function exportXlsx(only, label) {
   const wb = XLSX.utils.book_new();
   const add = (name, list) => { const ws = XLSX.utils.json_to_sheet(list.map(row)); ws['!cols'] = [8, 16, 26, 14, 16, 24, 12, 12, 8, 8, 8, 16, 8, 24].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
   add('الكل', all);
-  if (!Array.isArray(only)) S.users.forEach(u => { const xs = all.filter(b => b.servant === u.username); if (xs.length) add(((u.role === 'admin' ? 'أدمن - ' : 'خادم - ') + u.name).replace(/[\[\]\*\?\/\\:]/g, ' ').slice(0, 31), xs); });
+  if (!Array.isArray(only)) S.users.forEach(u => { const xs = all.filter(b => b.servant === u.username); if (xs.length) add((u.name || u.username).replace(/[\[\]\*\?\/\\:]/g, ' ').slice(0, 31), xs); });
   S.regions.forEach(r => add(r.n, all.filter(b => b.region === r.k && b.status !== 'cancelled')));
   add('الباص', all.filter(b => b.bus === 'bus' && b.status !== 'cancelled'));
   add('ملغي', all.filter(b => b.status === 'cancelled'));
