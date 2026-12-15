@@ -11,13 +11,13 @@ var TIMEZONE = 'Africa/Cairo';
 // التابات اللي في الشيت (+ تاب لكل خادم بيتعمل لوحده)
 var SHEETS = {
   bookings: { name: 'Confirmed', old: 'الحجوزات', cols: BOOK_COLS,
-    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','المنطقة','الإبراشية','المواصلات','وسيلة الدفع','السعر','المدفوع','الحالة','سجّله','المرتجع','سبب الإلغاء','آخر تعديل','عدّله'],
+    head: ['السيريال','تاريخ التسجيل','الاسم','الموبايل','المنطقة','الإبراشية','المواصلات','وسيلة الدفع','السعر','المدفوع','الحالة','سجّله','المرتجع','سبب الإلغاء','آخر تعديل','عدّله','النوع'],
     text: ['A:A', 'B:B', 'D:D', 'O:O'] },
   users: { name: 'Users', old: 'المستخدمين', cols: USER_COLS,
     head: ['اسم المستخدم','الاسم','الصلاحية','المنطقة','(مشفر) كلمة السر','salt','نشط','تاريخ الإضافة','تسجيل الحضور','الإبراشيات','لينك تسجيل الشباب','كود اللينك'],
     text: ['E:F', 'H:H'] },
   log: { name: 'Log', old: 'سجل العمليات', cols: LOG_COLS, head: ['الوقت','المستخدم','العملية','رقم','تفاصيل'], text: ['A:A', 'D:D'] },
-  requests: { name: 'Requests', cols: REQ_COLS, head: ['رقم الطلب','وقت الطلب','الخادم','الاسم','الموبايل','الإبراشية','المنطقة','المواصلات','وسيلة الدفع','الحالة','السيريال','وقت التأكيد/الرفض','بواسطة','سبب الرفض','صورة الإيصال','صورة البطاقة'], text: ['A:A', 'B:B', 'E:E', 'K:L'] },
+  requests: { name: 'Requests', cols: REQ_COLS, head: ['رقم الطلب','وقت الطلب','الخادم','الاسم','الموبايل','الإبراشية','المنطقة','المواصلات','وسيلة الدفع','الحالة','السيريال','وقت التأكيد/الرفض','بواسطة','سبب الرفض','صورة الإيصال','صورة البطاقة','النوع'], text: ['A:A', 'B:B', 'E:E', 'K:L'] },
   housing: { name: 'Housing', cols: HOUSING_COLS, head: ['السيريال','الاسم','الإبراشية','المبنى','الأوضة','وقت التسكين','سكّنه'], text: ['A:A', 'E:F'] },
   online: { name: 'Online', cols: ONLINE_COLS, head: ['كود الحجز (الفورم)','السيريال','وقت التأكيد','أكّده','المدفوع','وسيلة الدفع','الاسم','الموبايل'], text: ['A:A', 'B:B', 'C:C', 'H:H'] }
 };
@@ -25,7 +25,7 @@ var OLD_BOOK_HEAD_MARK = 'السن'; // لو العمود ده موجود يبق
 
 var CELL_MAPS = (function () {
   var region = { all: 'كل المناطق' }; REGIONS.forEach(function (r) { region[r.k] = r.n; });
-  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, active: { 'true': 'نعم', 'false': 'لا' }, checkin: { 'true': 'نعم', 'false': 'لا' }, selfLink: { 'true': 'نعم', 'false': 'لا' } };
+  return { region: region, bus: BUS, pay: PAY, status: STATUS, role: ROLES, active: { 'true': 'نعم', 'false': 'لا' }, checkin: { 'true': 'نعم', 'false': 'لا' }, selfLink: { 'true': 'نعم', 'false': 'لا' }, gender: GENDER };
 })();
 
 function toCell_(k, v, t) {
@@ -119,7 +119,7 @@ function servantTab_(u) {
     try { found.setName(name); } catch (e) {}
   }
   var cond = key + (String(u.username).toLowerCase() === ONLINE_OWNER ? " or L = '" + OLD_ONLINE_USER + "'" : '');
-  found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:P,"select * where ' + cond + '",1)');
+  found.getRange(1, 1).setFormula('=QUERY(Confirmed!A:S,"select * where ' + cond + '",1)');
   found.getRange(1, 1, 1, BOOK_COLS.length).setFontWeight('bold').setBackground('#111').setFontColor('#fff');
 }
 
@@ -405,6 +405,14 @@ var GS = {
   getHousing: function () { var raw = PropertiesService.getScriptProperties().getProperty('housing'), h = {}; try { h = JSON.parse(raw) || {}; } catch (e) {} HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); return h; },
   setHousing: function (h) { PropertiesService.getScriptProperties().setProperty('housing', JSON.stringify(h)); HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); },
   // بيكتب التاب كله من الأول (التسكين كله بيتكتب مرة واحدة)
+  // عمودين بعد بيانات الحجز في Confirmed: المبنى والأوضة (بيتكتبوا كلهم مرة واحدة)
+  setBookingRooms: function (mp) {
+    var sh = sheet_('bookings'), n = sh.getLastRow(), col = BOOK_COLS.length + 1;
+    sh.getRange(1, col, 1, 2).setValues([['المبنى', 'الأوضة']]).setFontWeight('bold').setBackground('#0a5cff').setFontColor('#fff');
+    if (n < 2) return;
+    var ids = sh.getRange(2, 1, n - 1, 1).getValues();
+    sh.getRange(2, col, n - 1, 2).setNumberFormat('@').setValues(ids.map(function (r) { return mp[String(r[0]).trim()] || ['', '']; }));
+  },
   replaceAll: function (t, objs) {
     var c = SHEETS[t], sh = sheet_(t), n = sh.getLastRow();
     if (n > 1) sh.getRange(2, 1, n - 1, c.cols.length).clearContent();

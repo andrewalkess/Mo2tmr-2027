@@ -13,6 +13,10 @@ const ST = { confirmed: 'مؤكد', waitlist: 'انتظار', cancelled: 'ملغ
 const ROLE = { admin: 'أدمن', servant: 'خادم', viewer: 'مشاهدة فقط' };
 const BUS = { bus: 'باص', self: 'من غير باص' };
 const PAY = { bank: 'بنك', orange: 'أورنج كاش' };
+const GEN = { m: 'ذكر', f: 'أنثى' };
+const HKIND = { m: 'ولاد', f: 'بنات', s: 'خدام' };
+const genTag = g => GEN[g] ? `<span class="pill g-${g}">${GEN[g]}</span>` : '<span class="pill off">النوع؟</span>';
+const genChips = (cur, name) => `<div class="chips">${Object.entries(GEN).map(([k, n]) => `<label class="g-${k}"><input type="radio" name="${name || 'gender'}" value="${k}" ${cur === k ? 'checked' : ''}>${k === 'm' ? '👦 ' : '👧 '}${n}</label>`).join('')}</div>`;
 const payTag = v => PAY[v] ? `<span class="pill pay-${v}">${PAY[v]}</span>` : '<span class="mut">—</span>';
 const priceOf = v => v === 'bus' ? S.settings.feeBus : v === 'self' ? S.settings.feeSelf : 0;
 const busTag = v => BUS[v] ? `<span class="pill ${v === 'bus' ? 'bus' : 'off'}">${BUS[v]}</span>` : '<span class="mut">—</span>';
@@ -37,7 +41,7 @@ const I = {
 };
 const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
-const S = { token: null, user: null, settings: null, regions: [], bookings: [], users: [], stats: null, f: { q: '', region: '', status: '', servant: '', bus: '', pay: '', dio: '', page: 0 }, lastRegion: '' };
+const S = { token: null, user: null, settings: null, regions: [], bookings: [], users: [], stats: null, f: { q: '', region: '', status: '', servant: '', bus: '', pay: '', gender: '', dio: '', page: 0 }, lastRegion: '' };
 try { S.token = localStorage.getItem('confToken'); S.lastRegion = localStorage.getItem('confRegion') || ''; } catch (e) {}
 
 /* ---------------- API ---------------- */
@@ -216,6 +220,7 @@ function vDash(m) {
     <div class="card kpi"><span>حجوزات مؤكدة</span><b>${fmt(st.confirmed)}</b><small>${capTotal ? 'من ' + fmt(capTotal) + ' مكان' : 'من غير حد أقصى'}</small></div>
     <div class="card kpi"><span>قائمة الانتظار</span><b style="color:var(--warn)">${fmt(st.waitlist)}</b><small>بتتأكد لوحدها لما يفضى مكان</small></div>
     <div class="card kpi"><span>محتاجين باص</span><b style="color:var(--pri)">${fmt(st.bus)}</b><small>${fmt(st.self)} من غير باص · ${fmt(st.cancelled)} ملغي</small></div>
+    <div class="card kpi"><span>ولاد / بنات</span><b>${fmt(st.male || 0)} <span class="mut" style="font-size:.6em">/</span> ${fmt(st.female || 0)}</b><small>${st.noGender ? `<span style="color:var(--warn)">${fmt(st.noGender)} من غير نوع</span>` : 'من الحجوزات الشغالة'}</small></div>
     ${st.busIn || st.selfIn ? `<div class="card kpi"><span>الحضور</span><b style="color:var(--ok)">${fmt(st.busIn + st.selfIn)}</b><small>🚌 ركب ${fmt(st.busIn)} من ${fmt(st.bus)} · 🏠 دخل ${fmt(st.selfIn)} من ${fmt(st.self)}</small></div>` : ''}
     <div class="card kpi"><span>المرتجعات</span><b style="color:var(--bad)">${fmt(st.refund)}</b><small>${fmt(st.refundCount)} حجز ملغي اترجعله فلوس</small></div>
     <div class="card kpi"><span>المبالغ المحصلة</span><b>${fmt(st.paid)}</b><small>بنك ${fmt(st.payBank)} · أورنج كاش ${fmt(st.payOrange)}</small></div>
@@ -257,6 +262,7 @@ function vBookings(m) {
     <select id="fr"><option value="">كل المناطق</option>${S.regions.map(r => `<option value="${r.k}" ${f.region === r.k ? 'selected' : ''}>${r.n}</option>`).join('')}</select>
     <select id="fs"><option value="">كل الحالات</option>${Object.entries(ST).map(([k, n]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${n}</option>`).join('')}<option value="refund" ${f.status === 'refund' ? 'selected' : ''}>المرتجعات</option></select>
     <select id="fp"><option value="">كل وسائل الدفع</option>${Object.entries(PAY).map(([k, n]) => `<option value="${k}" ${f.pay === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <select id="fg"><option value="">ذكر وأنثى</option>${Object.entries(GEN).map(([k, n]) => `<option value="${k}" ${f.gender === k ? 'selected' : ''}>${n}</option>`).join('')}<option value="none" ${f.gender === 'none' ? 'selected' : ''}>النوع مش متحدد</option></select>
     <select id="fb"><option value="">باص وغير باص</option>${Object.entries(BUS).map(([k, n]) => `<option value="${k}" ${f.bus === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <select id="fd"><option value="">كل الإبراشيات</option>${S.regions.map(r => `<optgroup label="${r.n}">${(S.dioceses[r.k] || []).map(x => `<option ${f.dio === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</optgroup>`).join('')}</select>
     ${adm ? `<select id="fv"><option value="">كل الخدام</option>${S.users.map(u => `<option value="${esc(u.username)}" ${f.servant === u.username ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}
@@ -265,13 +271,13 @@ function vBookings(m) {
   <div class="pager" id="pg"></div>`;
   const draw = () => {
     const q = f.q.trim().toLowerCase();
-    const list = S.bookings.filter(b => (!f.region || b.region === f.region) && (!f.status || b.status === f.status || (f.status === 'refund' && b.status === 'cancelled' && b.refund > 0)) && (!f.servant || b.servant === f.servant) && (!f.bus || b.bus === f.bus) && (!f.pay || b.pay === f.pay) && (!f.dio || b.church === f.dio) &&
+    const list = S.bookings.filter(b => (!f.region || b.region === f.region) && (!f.status || b.status === f.status || (f.status === 'refund' && b.status === 'cancelled' && b.refund > 0)) && (!f.servant || b.servant === f.servant) && (!f.bus || b.bus === f.bus) && (!f.gender || (f.gender === 'none' ? !b.gender : b.gender === f.gender)) && (!f.pay || b.pay === f.pay) && (!f.dio || b.church === f.dio) &&
       (!q || [b.name, b.phone, b.church, b.id].some(v => String(v || '').toLowerCase().includes(q)))).sort((a, b) => Number(b.id) - Number(a.id));
     const pages = Math.max(1, Math.ceil(list.length / PAGE)); f.page = Math.min(f.page, pages - 1);
     const rows = list.slice(f.page * PAGE, f.page * PAGE + PAGE);
     $('#tb').innerHTML = rows.length ? rows.map(b => `<tr data-id="${esc(b.id)}" class="is-${b.status}" style="cursor:pointer">
       <td class="code">${esc(b.id)}</td><td><b>${esc(b.name)}</b></td><td class="num"><span dir="ltr">${esc(b.phone)}</span></td><td>${esc(b.church)}</td><td>${regionTag(b.region)}</td>
-      <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.paid)}<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${busTag(b.bus)}${payTag(b.pay)}</div></td><td>${pill(b.status)}${b.refund ? `<div class="small" style="color:var(--bad);margin-top:2px">مرتجع ${fmt(b.refund)} ج</div>` : ''}</td>
+      <td class="num">${adm ? `<span style="color:${b.paid >= b.price ? 'var(--ok)' : 'inherit'}">${fmt(b.paid)}</span> <span class="mut">/ ${fmt(b.price)}</span>` : fmt(b.paid)}<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${genTag(b.gender)}${busTag(b.bus)}${payTag(b.pay)}</div></td><td>${pill(b.status)}${b.refund ? `<div class="small" style="color:var(--bad);margin-top:2px">مرتجع ${fmt(b.refund)} ج</div>` : ''}</td>
       ${adm ? `<td>${esc(userName(b.servant))}</td><td>${ro ? '' : `<div class="acts"><button class="btn sm" data-a="edit">تعديل</button>${b.status === 'cancelled' ? '<button class="btn sm" data-a="restore">استرجاع</button>' : '<button class="btn sm" data-a="cancel">إلغاء</button>'}</div>`}</td>` : ''}</tr>`).join('')
       : `<tr><td colspan="9" class="empty">${S.bookings.length ? 'مفيش نتايج للبحث ده' : 'لسه مفيش حجوزات'}</td></tr>`;
     const act = list.filter(b => b.status !== 'cancelled'), paid = list.reduce((a, b) => a + b.paid, 0), tot = act.reduce((a, b) => a + b.price, 0);
@@ -286,6 +292,7 @@ function vBookings(m) {
   $('#fd').onchange = e => { f.dio = e.target.value; f.page = 0; draw(); };
   $('#fp').onchange = e => { f.pay = e.target.value; f.page = 0; draw(); };
   $('#fb').onchange = e => { f.bus = e.target.value; f.page = 0; draw(); };
+  $('#fg').onchange = e => { f.gender = e.target.value; f.page = 0; draw(); };
   $('#fv') && ($('#fv').onchange = e => { f.servant = e.target.value; f.page = 0; draw(); });
   $('#rf').onclick = e => reload(e.currentTarget);
   $('#xl') && ($('#xl').onclick = () => exportXlsx());
@@ -302,7 +309,7 @@ function vBookings(m) {
 
 function viewBooking(b) {
   modal({ title: 'سيريال ' + b.id + ' — ' + b.name, body: `<div class="meta"><span>اتسجل ${esc(b.createdAt)}</span>${b.updatedAt ? `<span>آخر تعديل ${esc(b.updatedAt)}</span>` : ''}</div>
-    <div class="grid">${[['الاسم', esc(b.name)], ['الموبايل', `<span dir="ltr">${esc(b.phone)}</span>`], ['الإبراشية', esc(b.church)], ['المنطقة', regionTag(b.region)], ['المواصلات', busTag(b.bus)], ['وسيلة الدفع', payTag(b.pay)], ['السعر', fmt(b.price) + ' ج'], ['المدفوع', fmt(b.paid) + ' ج'], ['الحالة', pill(b.status)]].map(([k, v]) => `<div><div class="small mut">${k}</div><b>${v}</b></div>`).join('')}
+    <div class="grid">${[['الاسم', esc(b.name)], ['الموبايل', `<span dir="ltr">${esc(b.phone)}</span>`], ['الإبراشية', esc(b.church)], ['النوع', GEN[b.gender] || '—'], ['المنطقة', regionTag(b.region)], ['المواصلات', busTag(b.bus)], ['وسيلة الدفع', payTag(b.pay)], ['السعر', fmt(b.price) + ' ج'], ['المدفوع', fmt(b.paid) + ' ج'], ['الحالة', pill(b.status)]].map(([k, v]) => `<div><div class="small mut">${k}</div><b>${v}</b></div>`).join('')}
     ${b.refund ? `<div><div class="small mut">المرتجع</div><b style="color:var(--bad)">${fmt(b.refund)} ج</b></div>` : ''}${b.cancelReason ? `<div class="full"><div class="small mut">سبب الإلغاء</div>${esc(b.cancelReason)}</div>` : ''}</div>
     <p class="msg" style="margin-bottom:0;margin-top:18px">التعديل والإلغاء للأدمن بس.</p>` });
 }
@@ -313,6 +320,7 @@ function bookingFields(b, opt) {
   const lock = opt.lockRegion, fixed = opt.fixed, reg = b.region || lock || S.lastRegion;
   return `<label class="f full">اسم الشاب بالكامل<input name="name" value="${esc(b.name)}" required autocomplete="off"></label>
   <label class="f full">رقم الموبايل<input name="phone" type="tel" value="${esc(b.phone)}" inputmode="tel" maxlength="24" dir="ltr" placeholder="01xxxxxxxxx" required autocomplete="off" enterkeyhint="next"><span class="phint"></span></label><div class="full" id="pwarn" hidden></div>
+  <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">النوع</div>${genChips(b.gender)}</div>
   ${fixed ? `<input type="hidden" name="region" value="${esc(dioRegionC(b.church))}">` : lock ? `<div hidden><input type="radio" name="region" value="${lock}" checked></div>` : `<div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>`}
   <label class="f full">الإبراشية<select name="church" required data-cur="${esc(b.church)}" ${fixed ? `data-fixed="${esc(JSON.stringify(fixed))}"` : ''}></select></label>
   <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${b.bus === k ? 'checked' : ''}>${k === 'bus' ? '🚌 ' : ''}${n}${priceOf(k) ? ` <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span>` : ''}</label>`).join('')}</div></div>
@@ -347,7 +355,7 @@ function wireDiocese(form) {
   $$('[name=region]', form).forEach(x => x.addEventListener('change', () => { sel.dataset.cur = ''; sel.value = ''; fill(); }));
   fill();
 }
-function checkForm(d) {
+function checkForm(d, optG) {
   if (!d.name || d.name.trim().length < 3) return 'اكتب اسم الشاب بالكامل';
   const p = cleanPhone(d.phone);
   if (!/^01[0125]\d{8}$/.test(p)) return 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015';
@@ -355,6 +363,7 @@ function checkForm(d) {
   if (!d.region) return 'اختار المنطقة';
   if (!d.bus) return 'اختار المواصلات: باص ولا من غير باص';
   if (!d.pay) return 'اختار وسيلة الدفع: بنك ولا أورنج كاش';
+  if (!d.gender && !optG) return 'اختار النوع: ذكر ولا أنثى';
   return '';
 }
 
@@ -373,7 +382,7 @@ function editBooking(b) {
   $('#eClose', m.el).onclick = m.close;
   f.onsubmit = e => { e.preventDefault(); $('#eSave', m.el).click(); };
   $('#eSave', m.el).onclick = e => {
-    const d = formData(f), er = checkForm(d);
+    const d = formData(f), er = checkForm(d, true);
     if (er) { $('#em', f).innerHTML = `<div class="msg bad">${esc(er)}</div>`; return; }
     busy(e.currentTarget, async () => {
       try { const r = await api('update', Object.assign(d, { id: b.id })); m.close(); toast('اتحفظت التعديلات'); if (r.promoted) toast('اتأكد حجز ' + r.promoted.name + ' من قائمة الانتظار'); await reload(); }
@@ -472,7 +481,7 @@ function vAdd(m) {
         try { localStorage.setItem('confRegion', b.region); localStorage.setItem('confSticky', JSON.stringify({ region: b.region, church: b.church, bus: b.bus, pay: b.pay })); } catch (x) {}
         S.bookings.push(b); drawRecent();
         $('#am').innerHTML = ''; $('#pwarn').hidden = true; lastChecked = '';
-        nameIn.value = ''; phoneIn.value = ''; phoneRun();
+        nameIn.value = ''; phoneIn.value = ''; phoneRun(); $$('[name=gender]', f).forEach(x => { x.checked = false; });
         const L = $('#last'); L.hidden = false;
         L.innerHTML = `<div class="lastok"><div class="ser"><small>السيريال</small><b>${esc(b.id)}</b></div><div><b style="font-size:18px">✓ اتسجل ${esc(b.name)}</b><div class="mut">${esc(b.church)} · ${fmt(b.paid)} ج ${busTag(b.bus)} ${payTag(b.pay)}</div>${b.status === 'waitlist' ? '<div style="color:var(--warn);font-weight:700">على قائمة الانتظار — المنطقة كاملة</div>' : ''}</div></div>`;
         nameIn.focus();
@@ -493,10 +502,11 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
       ${fixed ? `<input type="hidden" name="region" value="">` : `<div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>`}
       <label class="f full">الإبراشية (للمجموعة كلها)<select name="church" required data-cur="${esc(sticky.church || '')}" ${fixed ? `data-fixed="${esc(JSON.stringify(fixed))}"` : ''}></select></label>
       <div><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات (للكل)</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${sticky.bus === k ? 'checked' : ''}>${k === 'bus' ? '🚌 ' : ''}${n}${priceOf(k) ? ` <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span>` : ''}</label>`).join('')}</div></div>
+      <div><div class="small" style="font-weight:600;margin-bottom:6px">النوع (للكل)</div>${genChips(sticky.gender)}</div>
       <div><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع (للكل)</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}" ${sticky.pay === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
     </form>
     <p class="small mut" style="margin:14px 0 8px">اكتب الاسم والموبايل لكل شاب. Enter بعد الموبايل بيفتح صف جديد. لو حد مختلف في المواصلات أو الدفع غيّره في الصف بتاعه.</p>
-    <div class="tbl"><table class="gtbl"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>المواصلات</th><th>الدفع</th><th></th></tr></thead><tbody id="gRows"></tbody></table></div>
+    <div class="tbl"><table class="gtbl"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>النوع</th><th>المواصلات</th><th>الدفع</th><th></th></tr></thead><tbody id="gRows"></tbody></table></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
       <button class="btn" id="gAdd" type="button">${ico('plus')}صف جديد</button>
       <span style="flex:1"></span><b id="gTot" style="font-size:18px"></b>
@@ -513,7 +523,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td class="code gi"></td><td><input class="gn" value="${esc(d.name || '')}" autocomplete="off" placeholder="الاسم بالكامل"></td>
       <td><input class="gp" type="tel" value="${esc(d.phone || '')}" inputmode="tel" maxlength="24" dir="ltr" autocomplete="off" placeholder="01xxxxxxxxx" title=""></td>
-      <td><select class="gb">${opt(BUS, d.bus)}</select></td><td><select class="gy">${opt(PAY, d.pay)}</select></td>
+      <td><select class="gg">${opt(GEN, d.gender)}</select></td><td><select class="gb">${opt(BUS, d.bus)}</select></td><td><select class="gy">${opt(PAY, d.pay)}</select></td>
       <td><button type="button" class="x" title="شيل الصف">×</button></td>`;
     tb.appendChild(tr); renum(); calc();
     if (focus) $('.gn', tr).focus();
@@ -522,7 +532,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
   const realRows = () => $$('tr', tb).filter(t => !t.classList.contains('gerr'));
   const renum = () => realRows().forEach((tr, i) => { $('.gi', tr).textContent = i + 1; });
   const normP = cleanPhone;
-  const rowsData = () => realRows().map(tr => ({ tr, name: $('.gn', tr).value.trim(), phone: normP($('.gp', tr).value), bus: $('.gb', tr).value, pay: $('.gy', tr).value }));
+  const rowsData = () => realRows().map(tr => ({ tr, name: $('.gn', tr).value.trim(), phone: normP($('.gp', tr).value), gender: $('.gg', tr).value, bus: $('.gb', tr).value, pay: $('.gy', tr).value }));
   const calc = () => {
     const d = formData(gf), rs = rowsData().filter(r => r.name || r.phone), cnt = {};
     rs.forEach(r => { if (r.phone) cnt[r.phone] = (cnt[r.phone] || 0) + 1; });
@@ -545,7 +555,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
     tr.dataset.err = msg || '';
     let nx = tr.nextElementSibling;
     if (nx && nx.classList.contains('gerr')) { if (!msg) nx.remove(); else nx.firstChild.textContent = msg; return; }
-    if (msg) { const e = document.createElement('tr'); e.className = 'gerr'; e.innerHTML = '<td colspan="6"></td>'; e.firstChild.textContent = msg; tr.after(e); }
+    if (msg) { const e = document.createElement('tr'); e.className = 'gerr'; e.innerHTML = '<td colspan="7"></td>'; e.firstChild.textContent = msg; tr.after(e); }
   };
   tb.addEventListener('input', calc);
   tb.addEventListener('change', calc);
@@ -575,12 +585,13 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
     if (!d.region) return msg('اختار المنطقة');
     if (!d.bus) return msg('اختار المواصلات للمجموعة');
     if (!d.pay) return msg('اختار وسيلة الدفع للمجموعة');
+    if (!d.gender && rows.some(r => !r.gender)) return msg('اختار النوع للمجموعة (أو لكل صف)');
     if (!rows.length) return msg('اكتب شاب واحد على الأقل');
     msg('');
     busy(e.currentTarget, async () => {
       try {
-        const r = await api('addGroup', { region: d.region, church: d.church, bus: d.bus, pay: d.pay, rows: rows.map(x => ({ name: x.name, phone: x.phone, bus: x.bus, pay: x.pay })) });
-        try { localStorage.setItem('confSticky', JSON.stringify({ region: d.region, church: d.church, bus: d.bus, pay: d.pay })); } catch (x) {}
+        const r = await api('addGroup', { region: d.region, church: d.church, bus: d.bus, pay: d.pay, gender: d.gender, rows: rows.map(x => ({ name: x.name, phone: x.phone, gender: x.gender, bus: x.bus, pay: x.pay })) });
+        try { localStorage.setItem('confSticky', JSON.stringify({ region: d.region, church: d.church, bus: d.bus, pay: d.pay, gender: d.gender })); } catch (x) {}
         r.saved.forEach(x => { S.bookings.push(x.booking); const tr = rows[x.i].tr; setErr(tr, ''); tr.remove(); });
         r.failed.forEach(x => setErr(rows[x.i].tr, x.error));
         if (!realRows().length) addRow(false);
@@ -686,7 +697,7 @@ function credDlg(name, user, pw) {
 }
 
 /* ---------------- التسكين ---------------- */
-const HS = { sel: new Set(), q: '', dio: '', bld: '', data: null };
+const HS = { sel: new Set(), q: '', dio: '', gen: '', bld: '', data: null };
 const roomsLink = () => location.origin + location.pathname + '?room';
 // «101-110: 4» ↔ قايمة أوض
 const parseRooms = txt => {
@@ -719,9 +730,10 @@ function vHousing(m) {
     if (!L.buildings.some(b => b.id === HS.bld)) HS.bld = L.buildings[0].id;
     let beds = 0; L.buildings.forEach(b => b.rooms.forEach(r => { beds += r.beds; }));
     const un = D.people.filter(p => !at[p.id]), dios = [...new Set(D.people.map(p => p.church))].sort();
-    const q = HS.q.trim().toLowerCase(), shown = un.filter(p => (!HS.dio || p.church === HS.dio) && (!q || p.name.toLowerCase().includes(q) || p.id === q)).sort((a, b) => a.church.localeCompare(b.church) || Number(a.id) - Number(b.id));
+    const q = HS.q.trim().toLowerCase(), shown = un.filter(p => (!HS.dio || p.church === HS.dio) && (!HS.gen || (HS.gen === 'none' ? !p.gender : p.gender === HS.gen)) && (!q || p.name.toLowerCase().includes(q) || p.id === q)).sort((a, b) => a.church.localeCompare(b.church) || Number(a.id) - Number(b.id));
     const B = L.buildings.find(b => b.id === HS.bld), nm = id => (ppl[id] || {}).name || id;
-    const selAssigned = [...HS.sel].filter(id => at[id]).length;
+    const selAssigned = [...HS.sel].filter(id => at[id]).length, gc = g => un.filter(p => g === 'none' ? !p.gender : p.gender === g).length;
+    const free = k => { let c = 0; L.buildings.filter(b => b.kind === k).forEach(b => b.rooms.forEach(r => { c += r.beds - (occ[b.id + '|' + r.no] || []).length; })); return c; };
     $('#hsBody').innerHTML = `
       <div class="kpis" style="margin-bottom:14px">
         <div class="card kpi"><span>السراير</span><b>${fmt(beds)}</b></div><div class="card kpi"><span>متسكنين</span><b style="color:var(--ok)">${fmt(D.placed.length)}</b></div>
@@ -729,14 +741,17 @@ function vHousing(m) {
       <div class="card pubcard"><label class="switch"><input type="checkbox" id="hsPub" ${L.published ? 'checked' : ''}><span class="knob"></span><b>الشباب يقدروا يعرفوا تسكينهم بالسيريال</b></label>
         <div class="small mut">${L.published ? 'شغال — ابعت اللينك للشباب:' : 'مقفول — شغّله لما تخلّص التسكين.'}</div>
         ${L.published ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="linkbox" dir="ltr" style="flex:1;min-width:200px">${esc(roomsLink())}</span><button class="btn sm" id="hsCp">نسخ</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('اعرف تسكينك في ' + S.settings.title + ' — اكتب رقم السيريال بتاعك هنا:\n' + roomsLink())}">💬 واتساب</a></div>` : ''}</div>
-      <div class="selbar" ${HS.sel.size ? '' : 'hidden'}><b>مختار ${fmt(HS.sel.size)}</b><span class="mut small">دوس على أوضة عشان تسكّنهم فيها</span><span style="flex:1"></span>${selAssigned ? `<button class="btn sm" id="hsUn" style="color:var(--bad)">شيل ${fmt(selAssigned)} من أوضهم</button>` : ''}<button class="btn sm" id="hsClr">إلغاء الاختيار</button></div>
+      <div class="selbar" ${HS.sel.size ? '' : 'hidden'}><b>مختار ${fmt(HS.sel.size)}</b><span class="mut small">دوس على أوضة عشان تسكّنهم فيها</span><span style="flex:1"></span><button class="btn sm" data-g="m">👦 خليهم ذكر</button><button class="btn sm" data-g="f">👧 خليهم أنثى</button>${selAssigned ? `<button class="btn sm" id="hsUn" style="color:var(--bad)">شيل ${fmt(selAssigned)} من أوضهم</button>` : ''}<button class="btn sm" id="hsClr">إلغاء الاختيار</button></div>
       <div class="hsgrid">
         <div class="card hsun"><h3>مش متسكنين <span class="mut">(${fmt(un.length)})</span></h3>
           <div class="tools"><div class="search">${ico('search')}<input id="hsQ" placeholder="الاسم أو السيريال" value="${esc(HS.q)}"></div></div>
+          <div class="gtabs">${[['', 'الكل', un.length], ['m', '👦 ولاد', gc('m')], ['f', '👧 بنات', gc('f')]].concat(gc('none') ? [['none', '⚠️ من غير نوع', gc('none')]] : []).map(([k, n, c]) => `<button data-gen="${k}" class="${HS.gen === k ? 'on' : ''}">${n} <span>${fmt(c)}</span></button>`).join('')}</div>
+          ${gc('none') ? '<div class="small" style="color:var(--warn);margin-top:6px">فيه حجوزات من غير نوع — اختارهم ودوس «خليهم ذكر/أنثى».</div>' : ''}
           <select id="hsDio" style="margin-top:8px"><option value="">كل الإبراشيات</option>${dios.map(d => `<option ${d === HS.dio ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
           ${shown.length ? `<button class="btn sm ghost" id="hsAll" style="margin-top:8px">اختار الـ ${fmt(shown.length)} الظاهرين</button>` : ''}
-          <div class="hslist">${shown.length ? shown.map(p => `<label class="${HS.sel.has(p.id) ? 'on' : ''}"><input type="checkbox" data-id="${esc(p.id)}" ${HS.sel.has(p.id) ? 'checked' : ''}><span><b>${esc(p.name)}</b><small>${esc(p.church)} · ${esc(p.id)}</small></span></label>`).join('') : `<div class="empty small">${un.length ? 'مفيش نتايج' : '✓ كله اتسكن'}</div>`}</div></div>
-        <div><div class="citabs" style="grid-template-columns:repeat(${L.buildings.length},1fr)">${L.buildings.map(b => { let c = 0, n = 0; b.rooms.forEach(r => { c += r.beds; n += (occ[b.id + '|' + r.no] || []).length; }); return `<button data-b="${esc(b.id)}" class="${b.id === HS.bld ? 'on' : ''}">${esc(b.name)} <span>${fmt(n)}/${fmt(c)}</span></button>`; }).join('')}</div>
+          <div class="hslist">${shown.length ? shown.map(p => `<label class="${HS.sel.has(p.id) ? 'on' : ''}"><input type="checkbox" data-id="${esc(p.id)}" ${HS.sel.has(p.id) ? 'checked' : ''}><span><b>${esc(p.name)}</b><small>${GEN[p.gender] ? (p.gender === 'm' ? '👦 ' : '👧 ') : '⚠️ '}${esc(p.church)} · ${esc(p.id)}</small></span></label>`).join('') : `<div class="empty small">${un.length ? 'مفيش نتايج' : '✓ كله اتسكن'}</div>`}</div></div>
+        <div><div class="citabs btabs">${L.buildings.map(b => { let c = 0, n = 0; b.rooms.forEach(r => { c += r.beds; n += (occ[b.id + '|' + r.no] || []).length; }); return `<button data-b="${esc(b.id)}" class="${b.id === HS.bld ? 'on' : ''}">${esc(b.name)}${b.kind ? `<em class="kind k-${b.kind}">${HKIND[b.kind]}</em>` : ''} <span>${fmt(n)}/${fmt(c)}</span></button>`; }).join('')}</div>
+          ${L.buildings.some(b => b.kind) ? `<div class="small mut" style="margin-top:6px">السراير الفاضية: 👦 ولاد ${fmt(free('m'))} · 👧 بنات ${fmt(free('f'))}${L.buildings.some(b => !b.kind) ? ' · وفيه مباني من غير نوع' : ''}</div>` : ''}
           <div class="rooms">${B.rooms.map(r => { const ids = occ[B.id + '|' + r.no] || [], full = ids.length >= r.beds;
             return `<div class="room ${full ? 'full' : ''} ${HS.sel.size ? 'target' : ''}" data-room="${esc(r.no)}"><div class="rh"><b>أوضة ${esc(r.no)}</b><span class="${full ? '' : 'mut'}">${fmt(ids.length)}/${fmt(r.beds)}</span></div>
               <div class="bar"><i style="width:${Math.min(100, ids.length / r.beds * 100)}%"></i></div>
@@ -745,6 +760,8 @@ function vHousing(m) {
     const toggle = id => { HS.sel.has(id) ? HS.sel.delete(id) : HS.sel.add(id); draw(); };
     $('#hsQ').oninput = e => { HS.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = $('#hsQ'); i.focus(); i.setSelectionRange(pos, pos); };
     $('#hsDio').onchange = e => { HS.dio = e.target.value; draw(); };
+    $$('[data-gen]', m).forEach(b => b.onclick = () => { HS.gen = b.dataset.gen; draw(); });
+    $$('.selbar [data-g]', m).forEach(b => b.onclick = e => busy(e.currentTarget, async () => { try { const r = await api('setGender', { ids: [...HS.sel], gender: b.dataset.g }); toast(`اتحدد ${GEN[b.dataset.g]} لـ ${fmt(r.changed)}`); HS.data = await api('houseData'); draw(); } catch (x) { toast(x.message, 'bad'); } }));
     $('#hsAll') && ($('#hsAll').onclick = () => { shown.forEach(p => HS.sel.add(p.id)); draw(); });
     $('#hsClr').onclick = () => { HS.sel.clear(); draw(); };
     $('#hsUn') && ($('#hsUn').onclick = e => busy(e.currentTarget, async () => { try { await api('houseUnassign', { ids: [...HS.sel].filter(id => at[id]) }); HS.sel.clear(); HS.data = await api('houseData'); draw(); } catch (x) { toast(x.message, 'bad'); } }));
@@ -766,15 +783,15 @@ function vHousing(m) {
     if (!HS.data) return;
     const sel = [...HS.sel].filter(id => !HS.data.placed.some(p => p.id === id));
     const scope = sel.length ? `الـ ${fmt(sel.length)} اللي انت مختارهم` : 'كل اللي لسه مش متسكنين';
-    if (await ask('تسكين تلقائي', `هيسكّن ${scope} في الأوض الفاضية، وكل إبراشية مع بعض قد ما ينفع. اللي متسكنين خلاص مش هيتحركوا، وتقدر تعدّل بعدها.`, 'سكّن') == null) return;
-    busy(e.currentTarget, async () => { try { const r = await api('houseAuto', { ids: sel }); HS.sel.clear(); toast(`اتسكن ${fmt(r.placed)}${r.left ? ` — ${fmt(r.left)} مالهمش مكان` : ''}`, r.left ? 'bad' : ''); HS.data = await api('houseData'); draw(); } catch (x) { toast(x.message, 'bad'); } });
+    if (await ask('تسكين تلقائي', `هيسكّن ${scope} في الأوض الفاضية: الولاد في مباني الولاد والبنات في مباني البنات، وكل إبراشية مع بعض قد ما ينفع. مباني الخدام مش هيتحط فيها حد. اللي متسكنين خلاص مش هيتحركوا، وتقدر تعدّل بعدها.`, 'سكّن') == null) return;
+    busy(e.currentTarget, async () => { try { const r = await api('houseAuto', { ids: sel }); HS.sel.clear(); toast(`اتسكن ${fmt(r.placed)}${r.left ? ` — ${fmt(r.left)} مالهمش مكان` : ''}${r.noGender ? ` — ${fmt(r.noGender)} من غير نوع اتسابوا` : ''}`, r.left || r.noGender ? 'bad' : ''); HS.data = await api('houseData'); draw(); } catch (x) { toast(x.message, 'bad'); } });
   };
   $('#hsX').onclick = () => {
     if (!window.XLSX || !HS.data) { toast('ثانية واحدة… المكتبة لسه بتحمل', 'bad'); return; }
     const D = HS.data, bn = {}, ppl = {}; D.layout.buildings.forEach(b => { bn[b.id] = b.name; }); D.people.forEach(p => { ppl[p.id] = p; });
     const order = {}; let i = 0; D.layout.buildings.forEach(b => b.rooms.forEach(r => { order[b.id + '|' + r.no] = i++; }));
     const rows = D.placed.slice().sort((a, b) => order[a.building + '|' + a.room] - order[b.building + '|' + b.room] || Number(a.id) - Number(b.id))
-      .map(p => ({ 'المبنى': bn[p.building], 'الأوضة': p.room, 'السيريال': Number(p.id), 'الاسم': (ppl[p.id] || {}).name, 'الإبراشية': (ppl[p.id] || {}).church }));
+      .map(p => ({ 'المبنى': bn[p.building], 'الأوضة': p.room, 'السيريال': Number(p.id), 'الاسم': (ppl[p.id] || {}).name, 'النوع': GEN[(ppl[p.id] || {}).gender] || '', 'الإبراشية': (ppl[p.id] || {}).church }));
     const un = D.people.filter(p => !D.placed.some(x => x.id === p.id)).map(p => ({ 'السيريال': Number(p.id), 'الاسم': p.name, 'الإبراشية': p.church }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'التسكين');
@@ -785,27 +802,54 @@ function vHousing(m) {
   load();
 }
 function layoutDlg(L, done) {
-  let bl = L.buildings.length ? L.buildings.map(b => ({ id: b.id, name: b.name, txt: roomsText(b.rooms) })) : [{ id: '', name: 'مبنى 1', txt: '' }];
-  const md = modal({ title: 'المباني والغرف', body: '<div id="ldB"></div>', foot: `<button class="btn pri" id="ldS">حفظ</button><button class="btn" id="ldAdd">${ico('plus')}مبنى</button><button class="btn" id="ldX">رجوع</button>` });
+  let bl = L.buildings.length ? L.buildings.map(b => ({ id: b.id, name: b.name, kind: b.kind || '', txt: roomsText(b.rooms) })) : [{ id: '', name: 'مبنى 1', kind: '', txt: '' }];
+  const md = modal({ title: 'المباني والغرف', body: '<div id="ldB"></div>', foot: `<button class="btn pri" id="ldS">حفظ</button><button class="btn" id="ldAdd">${ico('plus')}مبنى</button><button class="btn" id="ldImp">📊 من ملف Excel</button><input type="file" id="ldF" accept=".xlsx,.xls" hidden><button class="btn" id="ldX">رجوع</button>` });
   const draw = () => {
     $('#ldB', md.el).innerHTML = `<p class="small mut" style="margin-top:0">كل سطر أوضة: <bdi dir="ltr"><b>101: 4</b></bdi> يعني أوضة 101 فيها 4 سراير. ولمجموعة أوض ورا بعض: <bdi dir="ltr"><b>101-120: 4</b></bdi>.</p>` +
       bl.map((b, i) => { const p = parseRooms(b.txt), beds = p.rooms.reduce((a, r) => a + r.beds, 0);
-        return `<fieldset class="ldb" data-i="${i}"><div style="display:flex;gap:8px;align-items:end"><label class="f" style="flex:1">اسم المبنى<input class="ldn" value="${esc(b.name)}"></label>${bl.length > 1 ? `<button class="btn sm" data-del="${i}" style="color:var(--bad);min-height:46px">مسح المبنى</button>` : ''}</div>
+        return `<fieldset class="ldb" data-i="${i}"><div style="display:flex;gap:8px;align-items:end"><label class="f" style="flex:1">اسم المبنى / الدور<input class="ldn" value="${esc(b.name)}"></label><label class="f" style="width:130px">لمين؟<select class="ldk"><option value="">—</option>${Object.entries(HKIND).map(([k, n]) => `<option value="${k}" ${b.kind === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${bl.length > 1 ? `<button class="btn sm" data-del="${i}" style="color:var(--bad);min-height:46px">مسح المبنى</button>` : ''}</div>
           <label class="f" style="margin-top:8px">الأوض<textarea class="ldt" rows="6" dir="ltr" placeholder="101-110: 4&#10;111: 6&#10;201-215: 3">${esc(b.txt)}</textarea></label>
           <div class="small ${p.errs.length ? '' : 'mut'} ldsum" style="${p.errs.length ? 'color:var(--bad)' : ''}">${p.errs.length ? 'سطر مش مفهوم: ' + esc(p.errs[0]) : `${fmt(p.rooms.length)} أوضة · ${fmt(beds)} سرير`}</div></fieldset>`; }).join('');
     $$('.ldb', md.el).forEach(fs => {
       const i = +fs.dataset.i;
       $('.ldn', fs).oninput = e => { bl[i].name = e.target.value; };
+      $('.ldk', fs).onchange = e => { bl[i].kind = e.target.value; };
       $('.ldt', fs).oninput = e => { bl[i].txt = e.target.value; const p = parseRooms(e.target.value), s2 = $('.ldsum', fs); s2.style.color = p.errs.length ? 'var(--bad)' : ''; s2.className = 'small ldsum' + (p.errs.length ? '' : ' mut'); s2.textContent = p.errs.length ? 'سطر مش مفهوم: ' + p.errs[0] : `${fmt(p.rooms.length)} أوضة · ${fmt(p.rooms.reduce((a, r) => a + r.beds, 0))} سرير`; };
     });
     $$('[data-del]', md.el).forEach(x => x.onclick = () => { bl.splice(+x.dataset.del, 1); draw(); });
   };
   draw();
   $('#ldX', md.el).onclick = md.close;
-  $('#ldAdd', md.el).onclick = () => { bl.push({ id: '', name: 'مبنى ' + (bl.length + 1), txt: '' }); draw(); };
+  $('#ldAdd', md.el).onclick = () => { bl.push({ id: '', name: 'مبنى ' + (bl.length + 1), kind: '', txt: '' }); draw(); };
+  // استيراد من ملف Excel: كل شيت = مبنى/دور، فيه عمود «الغرفة» وتحته صف لكل سرير
+  $('#ldImp', md.el).onclick = () => $('#ldF', md.el).click();
+  $('#ldF', md.el).onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    if (!window.XLSX) { toast('ثانية واحدة… مكتبة Excel لسه بتحمل', 'bad'); return; }
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }), got = [];
+      wb.SheetNames.forEach(sn => {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: null });
+        const hi = rows.findIndex(r => (r || []).some(c => /الغرفة|الغرف|أوضة/.test(String(c || '')))); if (hi < 0) return;
+        const hr = rows[hi].map(c => String(c || '')), rc = hr.findIndex(c => /الغرفة|الغرف|أوضة/.test(c)), bc = hr.findIndex(c => /السراير|سرير|السرير/.test(c));
+        if (bc < 0) return;
+        const rooms = []; let cur = null;
+        rows.slice(hi + 1).forEach(r => { r = r || []; const rn = r[rc], bd = r[bc];
+          if (rn != null && String(rn).trim() !== '') { cur = { no: String(rn).trim(), beds: 0 }; rooms.push(cur); }
+          if (cur && bd != null && String(bd).trim() !== '' && !isNaN(Number(String(bd).replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x))))) cur.beds++; });
+        const ok = rooms.filter(r => r.beds > 0); if (!ok.length) return;
+        const title = String((rows[0] || []).find(c => c) || sn).replace(/[ـ]/g, '').replace(/\s+/g, ' ').trim();
+        got.push({ id: '', name: title.replace(/^مبني\s+/, 'مبنى ').slice(0, 60), kind: /خدام/.test(title + sn) ? 's' : '', txt: roomsText(ok) });
+      });
+      if (!got.length) { toast('ماقدرتش ألاقي أوض في الملف — لازم يبقى فيه عمود «الغرفة» وعمود «السراير»', 'bad'); return; }
+      const keepIds = bl.filter(b => b.id);
+      if (keepIds.length && await ask('استبدال المباني؟', `الملف فيه ${got.length} مبنى/دور. هيحلّوا محل المباني الحالية (لو فيه حد متسكن في أوضة اتشالت، الحفظ هيرفض).`, 'استبدل') == null) return;
+      bl = got; draw(); toast(`اتقرا ${got.length} مبنى/دور — حدد لكل واحد ولاد ولا بنات واحفظ`);
+    } catch (x) { toast('الملف ده مش بيتقري', 'bad'); }
+  };
   $('#ldS', md.el).onclick = e => {
     const out = [];
-    for (const b of bl) { const p = parseRooms(b.txt); if (p.errs.length) { toast(`${b.name}: سطر مش مفهوم «${p.errs[0]}»`, 'bad'); return; } if (!p.rooms.length) { toast(`${b.name}: مفيش أوض`, 'bad'); return; } out.push({ id: b.id, name: b.name.trim(), rooms: p.rooms }); }
+    for (const b of bl) { const p = parseRooms(b.txt); if (p.errs.length) { toast(`${b.name}: سطر مش مفهوم «${p.errs[0]}»`, 'bad'); return; } if (!p.rooms.length) { toast(`${b.name}: مفيش أوض`, 'bad'); return; } out.push({ id: b.id, name: b.name.trim(), kind: b.kind || '', rooms: p.rooms }); }
     busy(e.currentTarget, async () => { try { await api('houseLayout', { buildings: out }); md.close(); toast('اتحفظ'); done && done(); } catch (x) { toast(x.message, 'bad'); } });
   };
 }
@@ -897,7 +941,7 @@ function vRequests(m) {
     $('#rqList').innerHTML = rows.length ? rows.map(r => `<div class="card onc" data-id="${esc(r.id)}">
       <div class="top"><div><b style="font-size:18px">${esc(r.name)}</b>
         <div class="small mut"><span dir="ltr">${esc(r.phone)}</span> · ${esc(r.church)} · ${regionTag(r.region)}</div></div>
-        <div style="text-align:end"><b>${fmt(r.price)} ج</b><div>${busTag(r.bus)} ${payTag(r.pay)}</div></div></div>
+        <div style="text-align:end"><b>${fmt(r.price)} ج</b><div>${genTag(r.gender)} ${busTag(r.bus)} ${payTag(r.pay)}</div></div></div>
       <div class="small mut" style="margin-top:6px">بعت الطلب ${esc(r.at)}${adm ? ' · لينك ' + esc(r.servantName) : ''}${r.status === 'confirmed' ? ` · <b style="color:var(--ok)">سيريال ${esc(r.bookingId)}</b> — أكّده ${esc(userName(r.handledBy))}` : ''}${r.status === 'rejected' ? ` · رفضه ${esc(userName(r.handledBy))}${r.note ? ': ' + esc(r.note) : ''}` : ''}</div>
       ${r.dupOf ? `<div class="msg bad" style="margin-top:8px">الرقم ده متسجل في الحجوزات باسم ${esc(r.dupOf.name)} (سيريال ${esc(r.dupOf.id)}) — ارفضه</div>` : ''}
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
@@ -937,6 +981,7 @@ function confirmReq(r, done) {
       <label class="f full">الاسم<input name="name" value="${esc(r.name)}"></label>
       <label class="f full">الموبايل<input name="phone" type="tel" inputmode="tel" dir="ltr" value="${esc(r.phone)}"><span class="phint"></span></label>
       <div class="full small mut">الإبراشية: <b>${esc(r.church)}</b></div>
+      <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">النوع</div>${genChips(r.gender)}</div>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${r.bus === k ? 'checked' : ''}>${n} <span class="mut" style="font-weight:400">— ${fmt(priceOf(k))} ج</span></label>`).join('')}</div></div>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}" ${r.pay === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
       <div class="full" id="rcm"></div></form>`,
@@ -951,7 +996,8 @@ function confirmReq(r, done) {
   $('#rcOk', md.el).onclick = e => busy(e.currentTarget, async () => {
     const d = formData($('#rcf', md.el));
     try {
-      const x = await api('reqConfirm', { id: r.id, name: d.name, phone: d.phone, bus: d.bus, pay: d.pay }), b = x.booking;
+      if (!d.gender) { $('#rcm', md.el).innerHTML = '<div class="msg bad">اختار النوع</div>'; return; }
+      const x = await api('reqConfirm', { id: r.id, name: d.name, phone: d.phone, gender: d.gender, bus: d.bus, pay: d.pay }), b = x.booking;
       md.close(); toast(`✓ اتسجل ${b.name} — سيريال ${b.id}`);
       if (S.bookings) S.bookings.push(b);
       done && done(); refresh().catch(() => {});
@@ -975,6 +1021,7 @@ async function showSelfReg(code) {
       <form id="srf" class="grid" novalidate>
         <label class="f full">اسمك بالكامل<input name="name" autocomplete="name" required placeholder="الاسم الأول واسم الأب والعيلة"></label>
         <label class="f full">رقم موبايلك<input name="phone" type="tel" inputmode="tel" dir="ltr" maxlength="24" autocomplete="tel" placeholder="01xxxxxxxxx" required><span class="phint"></span></label>
+        <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">النوع</div>${genChips('')}</div>
         ${one ? `<input type="hidden" name="church" value="${esc(one)}"><div class="full small mut">الإبراشية: <b style="color:var(--ink)">${esc(one)}</b></div>`
           : `<label class="f full">الإبراشية<select name="church" required><option value="">اختار الإبراشية…</option>${dl.map(g => dl.length > 1 ? `<optgroup label="${esc(g.n)}">${g.list.map(c => `<option>${esc(c)}</option>`).join('')}</optgroup>` : g.list.map(c => `<option>${esc(c)}</option>`).join('')).join('')}</select></label>`}
         <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}">${k === 'bus' ? '🚌 ' : ''}${n}${fees[k] ? ` <span class="mut" style="font-weight:400">— ${fmt(fees[k])} ج</span>` : ''}</label>`).join('')}</div></div>
@@ -1008,6 +1055,7 @@ async function showSelfReg(code) {
       const d = formData(f), msg = t => { $('#srm').innerHTML = t ? `<div class="msg bad">${esc(t)}</div>` : ''; };
       if (!d.name || d.name.trim().split(/\s+/).length < 2) return msg('اكتب اسمك بالكامل');
       if (!okPhone(cleanPhone(d.phone))) return msg('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
+      if (!d.gender) return msg('اختار النوع: ذكر ولا أنثى');
       if (!d.church) return msg('اختار الإبراشية');
       if (!d.bus) return msg('اختار المواصلات: باص ولا من غير باص');
       if (!d.pay) return msg('اختار دفعت إزاي: بنك ولا أورنج كاش');
@@ -1126,6 +1174,7 @@ function confirmOnline(o, done) {
       <label class="f full">الإبراشية<select name="church" required data-cur="${reg === 'cairo' ? 'القاهرة' : reg === 'bahary' ? 'الاسكندرية' : ''}"></select></label>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${o.bus === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}">${n}</label>`).join('')}</div></div>
+      <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">النوع</div>${genChips(/أنث|انث/.test(o.gender || '') ? 'f' : /ذكر/.test(o.gender || '') ? 'm' : '')}</div>
       <label class="f">المبلغ المدفوع (جنيه)<input name="paid" type="number" min="0" inputmode="numeric" value="${esc(o.fee || priceOf(o.bus))}"></label>
       <div class="full" id="cm"></div></form>`,
     foot: `<button class="btn pri" id="cOk">✓ تأكيد ونقل للحجوزات</button><button class="btn" id="cNo">رجوع</button>` });
@@ -1136,6 +1185,7 @@ function confirmOnline(o, done) {
     if (!d.region) { $('#cm', md.el).innerHTML = '<div class="msg bad">اختار المنطقة</div>'; return; }
     if (!d.church) { $('#cm', md.el).innerHTML = '<div class="msg bad">اختار الإبراشية</div>'; return; }
     if (!d.pay) { $('#cm', md.el).innerHTML = '<div class="msg bad">اختار وسيلة الدفع</div>'; return; }
+    if (!d.gender) { $('#cm', md.el).innerHTML = '<div class="msg bad">اختار النوع</div>'; return; }
     busy(e.currentTarget, async () => {
       try {
         const r = await api('onlineConfirm', Object.assign(d, { code: o.code }));
@@ -1353,7 +1403,7 @@ function vAccount(m) {
 /* ---------------- export ---------------- */
 function exportXlsx(only, label) {
   if (!window.XLSX) { toast('ثانية واحدة… المكتبة لسه بتحمل', 'bad'); return; }
-  const row = b => ({ 'السيريال': Number(b.id), 'تاريخ التسجيل': b.createdAt, 'الاسم': b.name, 'الموبايل': b.phone, 'المنطقة': regionName(b.region), 'الإبراشية': b.church, 'المواصلات': BUS[b.bus] || '', 'وسيلة الدفع': PAY[b.pay] || '', 'السعر': b.price, 'المدفوع': b.paid, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'المرتجع': b.refund || 0, 'سبب الإلغاء': b.cancelReason });
+  const row = b => ({ 'السيريال': Number(b.id), 'تاريخ التسجيل': b.createdAt, 'الاسم': b.name, 'الموبايل': b.phone, 'المنطقة': regionName(b.region), 'الإبراشية': b.church, 'النوع': GEN[b.gender] || '', 'المواصلات': BUS[b.bus] || '', 'وسيلة الدفع': PAY[b.pay] || '', 'السعر': b.price, 'المدفوع': b.paid, 'الحالة': ST[b.status], 'سجّله': userName(b.servant), 'المرتجع': b.refund || 0, 'سبب الإلغاء': b.cancelReason });
   const all = (Array.isArray(only) ? only : S.bookings).slice().sort((a, b) => Number(a.id) - Number(b.id));
   const wb = XLSX.utils.book_new();
   const add = (name, list) => { const ws = XLSX.utils.json_to_sheet(list.map(row)); ws['!cols'] = [8, 16, 26, 14, 16, 24, 12, 12, 8, 8, 8, 16, 8, 24].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };

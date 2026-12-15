@@ -289,3 +289,13 @@ input.bad{border-color:var(--bad)!important}input.good{border-color:var(--ok)!im
 .roomres{text-align:center;padding:18px;border-radius:14px;background:color-mix(in srgb,var(--ok) 10%,var(--card));border:1.5px solid color-mix(in srgb,var(--ok) 40%,transparent)}
 .roomres .rb{font-size:24px;font-weight:800;margin-top:8px}
 .roomres .rr small{display:block;color:var(--mut)}.roomres .rr b{font-size:64px;line-height:1;font-weight:800}
+
+/* النوع */
+.pill.g-m{background:color-mix(in srgb,#0a5cff 12%,var(--card));color:#0a5cff}
+.pill.g-f{background:color-mix(in srgb,#d6338a 12%,var(--card));color:#c2287b}
+.gtabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.gtabs button{font:inherit;font-size:13px;font-weight:700;padding:6px 10px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);color:var(--mut);cursor:pointer}
+.gtabs button.on{border-color:var(--ink);color:var(--ink)}.gtabs button span{font-weight:600;margin-inline-start:4px}
+.btabs{display:flex!important;overflow-x:auto;gap:8px}.btabs button{flex:1 0 auto;min-width:150px;padding:0 12px}
+.kind{font-style:normal;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;margin-inline-start:6px;vertical-align:middle}
+.k-m{background:color-mix(in srgb,#0a5cff 14%,var(--card));color:#0a5cff}.k-f{background:color-mix(in srgb,#d6338a 14%,var(--card));color:#c2287b}.k-s{background:var(--soft);color:var(--mut)}
