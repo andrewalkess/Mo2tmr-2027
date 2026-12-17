@@ -36,6 +36,7 @@ const I = {
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
   bed: '<path d="M3 18V7M3 14h18v4M21 18v-4a3 3 0 0 0-3-3h-8v3"/><circle cx="7" cy="11" r="2"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'
 };
@@ -164,7 +165,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { dupIgnore: d.dupIgnore || [], gather: d.gather || { regions: {}, dioceses: {} }, driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -186,10 +187,10 @@ function views() {
   // مشاهدة فقط: لوحة التحكم والحجوزات (وحسابي عشان يغيّر كلمة السر)
   if (isViewer()) return [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['account', 'حسابي', 'user']];
   return isAdmin()
-    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe']].concat(S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['checkin', 'الحضور', 'check'], ['housing', 'التسكين', 'bed'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']])
+    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe']].concat(S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['checkin', 'الحضور', 'check'], ['housing', 'التسكين', 'bed'], ['dups', 'مراجعة التكرار', 'copy'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']])
     : [['add', 'حجز جديد', 'plus']].concat(S.user && S.user.selfLink && S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['bookings', 'حجوزاتي', 'list']], S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
 }
-function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}${k === 'requests' && S.reqPending ? `<em class="badge">${fmt(S.reqPending)}</em>` : ''}</a>`).join(''); }
+function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}${k === 'dups' && dupCount() ? `<em class="badge">${fmt(dupCount())}</em>` : ''}${k === 'requests' && S.reqPending ? `<em class="badge">${fmt(S.reqPending)}</em>` : ''}</a>`).join(''); }
 function route() {
   if (!S.user) return;
   const vs = views().map(v => v[0]); let v = location.hash.slice(1);
@@ -198,7 +199,7 @@ function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (sv ? 'servants' : v)));
   const m = $('#main'); m.innerHTML = '';
   if (sv) { vServant(m, sv); window.scrollTo(0, 0); return; }
-  ({ housing: vHousing, requests: vRequests, online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
+  ({ dups: vDups, housing: vHousing, requests: vRequests, online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -696,6 +697,110 @@ function credDlg(name, user, pw) {
   $('#cp', m.el).onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); } catch (e) { toast('انسخ النص يدوي', 'bad'); } };
 }
 
+/* ---------------- كشف التكرار الذكي ---------------- */
+const normName = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/(^|\s)عبد\s+/g, '$1عبد').replace(/(^|\s)ابو\s+/g, '$1ابو').replace(/\s+/g, ' ').trim().toLowerCase();
+const lev = (a, b, cap) => {
+  if (Math.abs(a.length - b.length) > cap) return cap + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); best = Math.min(best, cur[j]); }
+    if (best > cap) return cap + 1; prev = cur;
+  }
+  return prev[b.length];
+};
+const oneDigitOff = (p, q) => { if (!p || !q || p.length !== q.length || p === q) return false; let d = 0; for (let i = 0; i < p.length; i++) if (p[i] !== q[i] && ++d > 1) return false; return d === 1; };
+let _dupCache = null;
+function findDups() {
+  const list = (S.bookings || []).filter(b => b.status !== 'cancelled');
+  const key = list.length + '|' + (S.dupIgnore || []).length + '|' + list.map(b => b.id + b.name + b.phone).join('').length;
+  if (_dupCache && _dupCache.key === key && _dupCache.ref === S.bookings) return _dupCache.groups;
+  const N = list.map(b => { const n = normName(b.name); return { b, n, w: n.split(' ') }; });
+  const byFirst = {}; N.forEach(x => { (byFirst[x.w[0]] = byFirst[x.w[0]] || []).push(x); });
+  const par = {}, find = x => par[x] === x ? x : (par[x] = find(par[x])), why = {};
+  N.forEach(x => { par[x.b.id] = x.b.id; });
+  const link = (a, b, r, strong) => { par[find(a.b.id)] = find(b.b.id); const k = [a.b.id, b.b.id].sort((x, y) => x - y).join(','); (why[k] = why[k] || []).push({ r, strong }); };
+  Object.values(byFirst).forEach(g => {
+    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+      const A = g[i], B = g[j], same = A.b.church === B.b.church;
+      if (A.n === B.n) { if (same) link(A, B, 'نفس الاسم بالظبط', true); else link(A, B, 'نفس الاسم في إبراشيتين مختلفين', false); continue; }
+      const [s1, s2] = A.w.length <= B.w.length ? [A, B] : [B, A];
+      if (s1.w.length >= 2 && s2.n.startsWith(s1.n + ' ')) { link(A, B, 'نفس الاسم وواحد فيهم ناقص كلمة' + (same ? '' : ' (إبراشية مختلفة)'), same); continue; }
+      if (A.w.length >= 2 && B.w.length >= 2 && A.w[1] === B.w[1] && lev(A.n, B.n, 2) <= 2 && same) { link(A, B, 'اسم شبه بعض (غلطة كتابة؟)', false); continue; }
+      if (oneDigitOff(A.b.phone, B.b.phone) && (A.w[1] === B.w[1])) link(A, B, 'الرقم مختلف في رقم واحد بس', false);
+    }
+  });
+  const groups = {}; N.forEach(x => { const r = find(x.b.id); (groups[r] = groups[r] || []).push(x.b); });
+  const ign = new Set(S.dupIgnore || []);
+  const out = Object.values(groups).filter(g => g.length > 1).map(g => {
+    g.sort((a, b) => Number(a.id) - Number(b.id));
+    const ids = g.map(b => b.id), reasons = [], strong = Object.entries(why).some(([k, v]) => k.split(',').every(id => ids.includes(id)) && v.some(x => x.strong));
+    Object.entries(why).forEach(([k, v]) => { if (k.split(',').every(id => ids.includes(id))) v.forEach(x => { if (!reasons.includes(x.r)) reasons.push(x.r); }); });
+    return { key: ids.slice().sort((a, b) => a - b).join(','), list: g, reasons, strong };
+  }).filter(g => !ign.has(g.key)).sort((a, b) => (b.strong - a.strong) || (b.list.length - a.list.length));
+  _dupCache = { key, ref: S.bookings, groups: out };
+  return out;
+}
+const dupCount = () => { try { return findDups().length; } catch (e) { return 0; } };
+const DP = { tab: 'all' };
+function vDups(m) {
+  const G = findDups(), shown = G.filter(g => DP.tab === 'all' || (DP.tab === 'strong' ? g.strong : !g.strong));
+  m.innerHTML = head('مراجعة التكرار', 'حجوزات ممكن تكون لنفس الشخص — راجعها وقرر', '') +
+    (G.length ? `<div class="citabs" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
+      <button data-t="all" class="${DP.tab === 'all' ? 'on' : ''}">الكل <span>${fmt(G.length)}</span></button>
+      <button data-t="strong" class="${DP.tab === 'strong' ? 'on' : ''}">غالباً تكرار <span>${fmt(G.filter(g => g.strong).length)}</span></button>
+      <button data-t="weak" class="${DP.tab === 'weak' ? 'on' : ''}">محتاج تبص <span>${fmt(G.filter(g => !g.strong).length)}</span></button></div>` : '') +
+    (shown.length ? shown.map(g => `<div class="card dupc ${g.strong ? 'strong' : ''}" data-k="${esc(g.key)}">
+      <div class="duph"><div>${g.reasons.map(r => `<span class="pill ${g.strong ? 'bad' : 'warn'}">${esc(r)}</span>`).join(' ')}</div><button class="btn sm" data-ok>✓ مش تكرار</button></div>
+      <div class="tbl"><table><thead><tr><th>سيريال</th><th>الاسم</th><th>الموبايل</th><th>الإبراشية</th><th>سجّله</th><th>الحالة</th><th>الدفع</th><th></th></tr></thead><tbody>
+      ${g.list.map(b => `<tr><td><b>${esc(b.id)}</b></td><td><b>${esc(b.name)}</b></td><td dir="ltr" style="text-align:right">${esc(b.phone)}</td><td>${esc(b.church)}</td><td>${esc(userName(b.servant))}<div class="small mut">${esc(String(b.createdAt || '').slice(0, 16))}</div></td>
+        <td>${b.status === 'waitlist' ? '<span class="pill warn">انتظار</span>' : '<span class="pill ok">مؤكد</span>'}</td><td>${fmt(b.paid)} ج<div>${busTag(b.bus)}</div></td>
+        <td style="white-space:nowrap"><button class="btn sm" data-ed="${esc(b.id)}">تعديل</button> <button class="btn sm" data-cn="${esc(b.id)}" style="color:var(--bad)">إلغاء</button></td></tr>`).join('')}</tbody></table></div></div>`).join('')
+      : `<div class="card empty">${G.length ? 'مفيش حاجة هنا' : '✓ مفيش تكرار — كل الحجوزات شكلها لأشخاص مختلفين'}</div>`) +
+    ((S.dupIgnore || []).length ? `<p class="small mut" style="margin-top:12px">${fmt(S.dupIgnore.length)} مجموعة علّمت عليها «مش تكرار» — <a href="#" id="dpReset">رجّعهم</a></p>` : '');
+  $$('.citabs button[data-t]', m).forEach(b => b.onclick = () => { DP.tab = b.dataset.t; vDups(m); });
+  const byId = id => S.bookings.find(b => b.id === id);
+  m.onclick = async e => {
+    const ed = e.target.closest('[data-ed]'), cn = e.target.closest('[data-cn]'), ok = e.target.closest('[data-ok]');
+    if (ed) return editBooking(byId(ed.dataset.ed));
+    if (cn) return doCancel(byId(cn.dataset.cn));
+    if (ok) { const k = ok.closest('.dupc').dataset.k; busy(ok, async () => { try { const r = await api('dupIgnore', { ids: k.split(',') }); S.dupIgnore = r.dupIgnore; buildNav(); $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === 'dups')); vDups(m); toast('اتشالت من المراجعة'); } catch (x) { toast(x.message, 'bad'); } }); }
+    if (e.target.id === 'dpReset') { e.preventDefault(); if (await ask('ترجّع كله؟', 'كل المجموعات اللي علّمت عليها «مش تكرار» هترجع تظهر.', 'رجّع') == null) return;
+      for (const k of S.dupIgnore.slice()) { try { const r = await api('dupIgnore', { ids: k.split(','), undo: true }); S.dupIgnore = r.dupIgnore; } catch (x) {} } buildNav(); vDups(m); }
+  };
+}
+
+/* ---------------- أماكن التجمع (للي حاجزين باص) ---------------- */
+const gatherHtml = g => g && (g.place || g.time) ? `<div class="gather"><b>🚌 التجمع للباص</b>${g.place ? `<div>📍 ${esc(g.place)}</div>` : ''}${g.time ? `<div>🕒 ${esc(g.time)}</div>` : ''}${g.map ? `<a class="btn sm" href="${esc(g.map)}" target="_blank" rel="noopener">افتح المكان على الخريطة</a>` : ''}</div>` : '';
+function gatherDlg(done) {
+  const G = JSON.parse(JSON.stringify(S.gather || { regions: {}, dioceses: {} }));
+  const allDio = []; S.regions.forEach(r => (S.dioceses[r.k] || []).forEach(c => allDio.push([r.k, c])));
+  const row = (v, attrs) => `<div class="grid g3" ${attrs}><label class="f">المكان<input data-f="place" value="${esc((v || {}).place || '')}" placeholder="مثلاً: كنيسة مارجرجس — شبرا"></label><label class="f">الميعاد<input data-f="time" value="${esc((v || {}).time || '')}" placeholder="مثلاً: الخميس 5 فبراير 6 الصبح"></label><label class="f">لينك الخريطة <small>اختياري</small><input data-f="map" dir="ltr" value="${esc((v || {}).map || '')}" placeholder="https://maps.app.goo.gl/..."></label></div>`;
+  const md = modal({ title: '📍 مكان وميعاد التجمع', body: '<div id="gdB"></div>', foot: '<button class="btn pri" id="gdS">حفظ</button><button class="btn" id="gdX">رجوع</button>' });
+  const draw = () => {
+    $('#gdB', md.el).innerHTML = `<p class="small mut" style="margin-top:0">بيظهر للشباب اللي حاجزين <b>باص</b> بس، في لينك «اعرف السيريال والتسكين». اكتب مكان لكل منطقة، ولو إبراشية معينة بتتجمع في مكان تاني ضيفها تحت.</p>
+      ${S.regions.map(r => `<fieldset class="ldb" data-r="${r.k}"><legend><b>${esc(r.n)}</b></legend>${row(G.regions[r.k], '')}</fieldset>`).join('')}
+      <h3 style="margin:16px 0 8px">إبراشيات ليها مكان مختلف</h3>
+      ${Object.keys(G.dioceses).map(c => `<fieldset class="ldb" data-d="${esc(c)}"><legend><b>${esc(c)}</b> <button type="button" class="btn sm" data-del="${esc(c)}" style="color:var(--bad)">شيل</button></legend>${row(G.dioceses[c], '')}</fieldset>`).join('') || '<p class="small mut">مفيش — كل الإبراشيات بتتجمع في مكان منطقتها.</p>'}
+      <div style="display:flex;gap:8px;margin-top:8px"><select id="gdNew"><option value="">ضيف إبراشية…</option>${allDio.filter(([, c]) => !G.dioceses[c]).map(([k, c]) => `<option>${esc(c)}</option>`).join('')}</select></div>`;
+    const collect = () => {
+      $$('[data-r]', md.el).forEach(fs => { const o = {}; $$('[data-f]', fs).forEach(i => { o[i.dataset.f] = i.value.trim(); }); G.regions[fs.dataset.r] = o; });
+      $$('[data-d]', md.el).forEach(fs => { const o = {}; $$('[data-f]', fs).forEach(i => { o[i.dataset.f] = i.value.trim(); }); G.dioceses[fs.dataset.d] = o; });
+    };
+    md.collect = collect;
+    $('#gdNew', md.el).onchange = e => { if (!e.target.value) return; collect(); G.dioceses[e.target.value] = { place: '', time: '', map: '' }; draw(); };
+    $$('[data-del]', md.el).forEach(b => b.onclick = () => { collect(); delete G.dioceses[b.dataset.del]; draw(); });
+  };
+  draw();
+  $('#gdX', md.el).onclick = md.close;
+  $('#gdS', md.el).onclick = e => {
+    md.collect();
+    const bad = [...Object.values(G.regions), ...Object.values(G.dioceses)].find(v => v.map && !/^https?:\/\//.test(v.map));
+    if (bad) { toast('لينك الخريطة لازم يبدأ بـ https://', 'bad'); return; }
+    busy(e.currentTarget, async () => { try { const r = await api('gatherSave', G); S.gather = r.gather; md.close(); toast('اتحفظ'); done && done(); } catch (x) { toast(x.message, 'bad'); } });
+  };
+}
+
 /* ---------------- التسكين ---------------- */
 const HS = { sel: new Set(), q: '', dio: '', gen: '', bld: '', data: null };
 const roomsLink = () => location.origin + location.pathname + '?room';
@@ -744,6 +849,7 @@ function vHousing(m) {
         <div><b>🔎 لينك الشباب: اعرف السيريال والتسكين</b><div class="small mut">لينك واحد لكل الشباب — كل واحد يكتب رقم موبايله أو اسمه ويعرف السيريال بتاعه${L.published ? ' وأوضته' : ''}.</div></div>
         ${L.lookupCode ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="linkbox" dir="ltr" style="flex:1;min-width:200px">${esc(findLink(L.lookupCode))}</span><button class="btn sm pri" id="hsCp">نسخ</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('اعرف السيريال' + (L.published ? ' والتسكين' : '') + ' بتاعك في ' + S.settings.title + ' — اكتب رقم موبايلك أو اسمك هنا:\n' + findLink(L.lookupCode))}">💬 واتساب</a><button class="btn sm" id="hsLkNew">لينك جديد</button><button class="btn sm" id="hsLkOff" style="color:var(--bad)">وقف اللينك</button></div>`
           : `<div><button class="btn pri" id="hsLkNew">${ico('link')}اعمل اللينك</button></div>`}
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px"><button class="btn sm" id="hsGat">📍 مكان وميعاد التجمع</button><span class="small mut">${Object.keys((S.gather || {}).regions || {}).length + Object.keys((S.gather || {}).dioceses || {}).length ? 'بيظهر للي حاجزين باص في نفس اللينك' : 'لسه ماحددتوش'}</span></div>
         <label class="switch" style="margin-top:4px"><input type="checkbox" id="hsPub" ${L.published ? 'checked' : ''}><span class="knob"></span><b>أظهر التسكين للشباب</b></label>
         <div class="small mut">${L.published ? 'شغال — الشاب بيشوف المبنى والأوضة جنب السيريال.' : 'مقفول — اللينك بيطلّع السيريال بس. شغّله لما تخلّص التسكين.'}</div></div>
       <div class="selbar" ${HS.sel.size ? '' : 'hidden'}><b>مختار ${fmt(HS.sel.size)}</b><span class="mut small">دوس على أوضة عشان تسكّنهم فيها</span><span style="flex:1"></span><button class="btn sm" data-g="m">👦 خليهم ذكر</button><button class="btn sm" data-g="f">👧 خليهم أنثى</button>${selAssigned ? `<button class="btn sm" id="hsUn" style="color:var(--bad)">شيل ${fmt(selAssigned)} من أوضهم</button>` : ''}<button class="btn sm" id="hsClr">إلغاء الاختيار</button></div>
@@ -773,6 +879,7 @@ function vHousing(m) {
     $('#hsClr').onclick = () => { HS.sel.clear(); draw(); };
     $('#hsUn') && ($('#hsUn').onclick = e => busy(e.currentTarget, async () => { try { await api('houseUnassign', { ids: [...HS.sel].filter(id => at[id]) }); HS.sel.clear(); HS.data = await api('houseData'); draw(); } catch (x) { toast(x.message, 'bad'); } }));
     $('#hsCp') && ($('#hsCp').onclick = async () => { try { await navigator.clipboard.writeText(findLink(L.lookupCode)); toast('اتنسخ'); } catch (e) { toast('انسخه يدوي', 'bad'); } });
+    $('#hsGat').onclick = () => gatherDlg(() => draw());
     $('#hsLkNew').onclick = async e => {
       if (L.lookupCode && await ask('لينك جديد؟', 'اللينك القديم هيبطل، ولازم تبعت الجديد للشباب تاني.', 'اعمل لينك جديد', 'bad') == null) return;
       busy(e.currentTarget, async () => { try { const r = await api('houseLink', {}); HS.data.layout.lookupCode = r.lookupCode; draw(); toast('اتعمل اللينك — ابعته للشباب'); } catch (x) { toast(x.message, 'bad'); } });
@@ -910,10 +1017,11 @@ async function showFind(code) {
         if (r.many) { box.innerHTML = `<div class="msg">فيه ${fmt(r.many)} أسماء شبه كده — اكتب اسمك بالكامل، أو ابحث برقم موبايلك.</div>`; return; }
         const rs = r.results || [];
         box.innerHTML = !rs.length ? `<div class="msg bad">مالقيناش حجز ${/\d{6}/.test(cleanPhone(q)) ? 'بالرقم ده' : 'بالاسم ده'}. جرّب ${/\d{6}/.test(cleanPhone(q)) ? 'اسمك' : 'رقم موبايلك'}، ولو لسه مش لاقي كلّم الخادم بتاعك.</div>`
-          : rs.map(x => `<div class="roomres" style="margin-bottom:10px"><div><b style="font-size:18px">${esc(x.name)}</b><div class="small mut">${esc(x.church)} · <bdi dir="ltr">${esc(x.phone)}</bdi></div></div>
+          : rs.map(x => `<div class="roomres" style="margin-bottom:10px"><div><b style="font-size:18px">${esc(x.name)}</b><div class="small mut">${esc(x.church)} · <span dir="ltr" style="display:inline-block;direction:ltr;unicode-bidi:isolate">${esc(x.phone)}</span></div></div>
             <div class="rr" style="margin-top:10px"><small>السيريال</small><b style="font-size:48px">${esc(x.id)}</b></div>
             ${x.waitlist ? '<div style="color:var(--warn);font-weight:700">على قائمة الانتظار</div>' : ''}
-            ${x.room ? `<div class="rb" style="font-size:20px">${esc(x.building)} — أوضة ${esc(x.room)}</div>` : r.published && !x.waitlist ? '<div class="small mut" style="margin-top:6px">لسه ماتسكنتش — اسأل الخادم بتاعك</div>' : ''}</div>`).join('');
+            ${x.room ? `<div class="rb" style="font-size:20px">${esc(x.building)} — أوضة ${esc(x.room)}</div>` : r.published && !x.waitlist ? '<div class="small mut" style="margin-top:6px">لسه ماتسكنتش — اسأل الخادم بتاعك</div>' : ''}
+            ${x.bus && !x.waitlist ? gatherHtml(x.gather) : ''}</div>`).join('');
       } catch (x) { box.innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
@@ -936,8 +1044,8 @@ async function showRoomLookup() {
       try {
         const r = await api('roomLookup', { id: formData(f).id });
         box.innerHTML = r.notFound ? '<div class="msg bad">مفيش حجز مؤكد بالسيريال ده. اتأكد من الرقم.</div>'
-          : r.none ? `<div class="msg">أهلاً ${esc(r.name)} — لسه ماتسكنتش. اسأل الخادم بتاعك.</div>`
-          : r.room ? `<div class="roomres"><div class="small mut">${esc(r.name)} · سيريال ${esc(r.id)}</div><div class="rb">${esc(r.building)}</div><div class="rr"><small>أوضة</small><b>${esc(r.room)}</b></div>${r.mates.length ? `<div class="small" style="margin-top:12px"><b>معاك في الأوضة:</b> ${r.mates.map(esc).join('، ')}</div>` : ''}</div>`
+          : r.none ? `<div class="msg">أهلاً ${esc(r.name)} — لسه ماتسكنتش. اسأل الخادم بتاعك.</div>${gatherHtml(r.gather)}`
+          : r.room ? `<div class="roomres"><div class="small mut">${esc(r.name)} · سيريال ${esc(r.id)}</div><div class="rb">${esc(r.building)}</div><div class="rr"><small>أوضة</small><b>${esc(r.room)}</b></div>${r.mates.length ? `<div class="small" style="margin-top:12px"><b>معاك في الأوضة:</b> ${r.mates.map(esc).join('، ')}</div>` : ''}${gatherHtml(r.gather)}</div>`
           : '<div class="msg bad">اكتب رقم السيريال</div>';
       } catch (x) { box.innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });

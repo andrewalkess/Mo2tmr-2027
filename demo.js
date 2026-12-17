@@ -29,6 +29,8 @@ var Demo = (function () {
     driveUrl: function () { return 'https://drive.google.com/'; },
     getHousing: function () { return JSON.parse(JSON.stringify(db.housingLayout || {})); },
     setHousing: function (h) { db.housingLayout = JSON.parse(JSON.stringify(h)); save(); },
+    getKV: function (k) { return db.kv && db.kv[k] != null ? JSON.parse(JSON.stringify(db.kv[k])) : null; },
+    setKV: function (k, v) { db.kv = db.kv || {}; db.kv[k] = JSON.parse(JSON.stringify(v)); save(); },
     replaceAll: function (t, objs) { db[t] = JSON.parse(JSON.stringify(objs)); save(); },
     formRows: function () { return JSON.parse(JSON.stringify(db.form || [])); },
     formUpdate: function (url, code, u) { (db.form || []).forEach(function (r) { if (r.code === code) { if (u.status) r.status = u.status; if (u.paid) r.paidFlag = true; if (u.amount !== undefined) r.paidAmount = u.amount; if (u.note) r.notes = (r.notes ? r.notes + ' | ' : '') + u.note; } }); save(); },

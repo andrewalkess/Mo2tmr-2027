@@ -51,7 +51,7 @@ var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1, roomLookup: 1, findMe: 1, linkInfo: 1, linkSubmit: 1, linkStatus: 1 };
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', selfReg: false, caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
+var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, dupIgnore:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/\D/g, '');
@@ -249,6 +249,15 @@ function Core(A) {
   }
   function roomKey(b, r) { return b + '|' + r; }
   // التسكينات الحالية (بتتجاهل الحجوزات الملغية والأوض اللي اتشالت)
+  // مكان ووقت التجمع للي حاجزين باص: لكل منطقة، ولأي إبراشية لوحدها لو مختلفة
+  function gatherCfg() {
+    var g = (A.getKV && A.getKV('gather')) || {}, one = function (x) { x = x || {}; return { place: str(x.place, 150), time: str(x.time, 100), map: /^https?:\/\//.test(String(x.map || '')) ? str(x.map, 300) : '' }; };
+    var out = { regions: {}, dioceses: {} };
+    REGIONS.forEach(function (r) { var v = one((g.regions || {})[r.k]); if (v.place || v.time) out.regions[r.k] = v; });
+    Object.keys(g.dioceses || {}).forEach(function (k) { var v = one(g.dioceses[k]); if (v.place || v.time) out.dioceses[str(k, 120)] = v; });
+    return out;
+  }
+  function gatherOf(b, cfg) { if (!b || b.bus !== 'bus') return null; cfg = cfg || gatherCfg(); return cfg.dioceses[b.church] || cfg.regions[b.region] || null; }
   // الخدام في التسكين: مش حجوزات، بيتكتبوا بالاسم (الـ id بيبدأ بـ «خ»)
   function isStaff(id) { return /^خ/.test(String(id)); }
   function placements(L, list) {
@@ -446,6 +455,19 @@ function Core(A) {
       var L = layout(); L.published = !!d.on; A.setHousing(L);
       log(u.username, L.published ? 'إعلان التسكين للشباب' : 'إخفاء التسكين'); return { published: L.published };
     },
+    // «مش تكرار»: مجموعة حجوزات الأدمن راجعها
+    dupIgnore: function (d, u) {
+      needAdmin(u);
+      var list = A.getKV('dupIgnore') || [], key = (Array.isArray(d.ids) ? d.ids : []).map(String).sort(function (a, b) { return a - b; }).join(',');
+      if (d.undo) list = list.filter(function (k) { return k !== key; }); else if (key && list.indexOf(key) < 0) list.push(key);
+      A.setKV('dupIgnore', list.slice(-2000)); return { dupIgnore: list };
+    },
+    gatherSave: function (d, u) {
+      needAdmin(u);
+      A.setKV('gather', { regions: d.regions || {}, dioceses: d.dioceses || {} });
+      var g = gatherCfg(); log(u.username, 'تعديل أماكن التجمع', '', Object.keys(g.regions).length + ' منطقة · ' + Object.keys(g.dioceses).length + ' إبراشية');
+      return { gather: g };
+    },
     // لينك البحث للشباب (بالموبايل أو بالاسم): يعمل لينك جديد أو يوقفه
     houseLink: function (d, u) {
       needAdmin(u);
@@ -469,10 +491,11 @@ function Core(A) {
       }
       var rows = L.published ? placements(L, books()) : [], at = {}; rows.forEach(function (h) { at[h.id] = h; });
       var bn = {}; L.buildings.forEach(function (b) { bn[b.id] = b.name; });
+      var gc = gatherCfg();
       return Object.assign(base, { results: found.map(function (b) {
-        var h = at[b.id];
+        var h = at[b.id], g = gatherOf(b, gc);
         return { id: b.id, name: b.name, church: b.church, waitlist: b.status === 'waitlist', phone: b.phone.slice(0, 3) + '•••••' + b.phone.slice(-3),
-                 building: h ? bn[h.building] : '', room: h ? h.room : '' };
+                 building: h ? bn[h.building] : '', room: h ? h.room : '', bus: b.bus === 'bus', gather: g };
       }) });
     },
     // الشاب بيدوّر بالسيريال
@@ -484,10 +507,11 @@ function Core(A) {
       var list = books(), b = list.filter(function (x) { return x.id === id && x.status === 'confirmed'; })[0];
       if (!b) return { title: s.title, published: true, notFound: true };
       var rows = placements(L, list), h = rows.filter(function (x) { return x.id === id; })[0];
-      if (!h) return { title: s.title, published: true, id: id, name: b.name, none: true };
+      var g = gatherOf(b);
+      if (!h) return { title: s.title, published: true, id: id, name: b.name, none: true, gather: g };
       var x = needRoom(L, h.building, h.room), names = {}; list.forEach(function (y) { names[y.id] = y.name; }); rows.forEach(function (y) { if (isStaff(y.id)) names[y.id] = y.name; });
       var first2 = function (n) { return String(n || '').split(/\s+/).slice(0, 2).join(' '); };
-      return { title: s.title, published: true, id: id, name: b.name, building: x.b.name, room: x.r.no, beds: x.r.beds,
+      return { title: s.title, published: true, id: id, name: b.name, building: x.b.name, room: x.r.no, beds: x.r.beds, gather: g,
                mates: rows.filter(function (y) { return y.building === h.building && y.room === h.room && y.id !== id; }).map(function (y) { return first2(names[y.id]); }) };
     },
 
@@ -530,6 +554,7 @@ function Core(A) {
       if (u.role === 'admin' || u.role === 'viewer') { res.bookings = list; res.users = users().map(pub).map(function (x) { if (u.role === 'viewer') x.linkCode = ''; return x; }); try { res.onlinePending = onlineItems().filter(function (o) { return o.waiting; }).length; } catch (e) { res.onlinePending = 0; } }
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
       if (u.role === 'admin' && A.driveUrl) { try { res.driveUrl = A.driveUrl(); } catch (e) {} }
+      if (u.role === 'admin' && A.getKV) { res.dupIgnore = A.getKV('dupIgnore') || []; res.gather = gatherCfg(); }
       if (settings().selfReg && (u.role === 'admin' || hasLink(u))) { try { res.reqPending = reqs().filter(function (r) { return r.status === 'pending' && (u.role === 'admin' || r.servant === u.username); }).length; } catch (e) { res.reqPending = 0; } }
       return res;
     },
@@ -1204,6 +1229,9 @@ var GS = {
   driveUrl: function () { var f = driveRoot_(false); return f ? f.getUrl() : ''; },
   // تخطيط المباني والغرف (Script Properties)
   getHousing: function () { var raw = PropertiesService.getScriptProperties().getProperty('housing'), h = {}; try { h = JSON.parse(raw) || {}; } catch (e) {} HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); return h; },
+  // تخزين بسيط JSON في Script Properties (أماكن التجمع، «مش تكرار»)
+  getKV: function (k) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('kv_' + k) || 'null'); } catch (e) { return null; } },
+  setKV: function (k, v) { PropertiesService.getScriptProperties().setProperty('kv_' + k, JSON.stringify(v)); },
   houseNames: function (bl) { HOUSE_NAMES_ = {}; (bl || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); },
   setHousing: function (h) { PropertiesService.getScriptProperties().setProperty('housing', JSON.stringify(h)); HOUSE_NAMES_ = {}; (h.buildings || []).forEach(function (b) { HOUSE_NAMES_[b.id] = b.name; }); },
   // بيكتب التاب كله من الأول (التسكين كله بيتكتب مرة واحدة)
