@@ -708,15 +708,19 @@ function quotaCard() {
   const rows = S.regions.flatMap(r => (S.dioceses[r.k] || []).filter(c => Q[c] || U[c]).map(c => ({ c, r: r.k, u: U[c] || 0, q: Q[c] || 0 })))
     .sort((a, b) => (b.q ? b.u / b.q : 0) - (a.q ? a.u / a.q : 0) || b.u - a.u);
   return `<div class="card" style="margin-bottom:18px" id="qCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">حصة كل إبراشية</h3>${isAdmin() ? '<button class="btn sm" id="qEdit">تعديل الحصص</button>' : ''}</div>
-    ${has ? (() => {
-      const qs = Object.keys(Q), tq = qs.reduce((x, c) => x + Q[c], 0), tu = qs.reduce((x, c) => x + Math.min(U[c] || 0, Q[c]), 0);
-      const over = qs.reduce((x, c) => x + Math.max(0, (U[c] || 0) - Q[c]), 0), left = tq - tu, fullN = qs.filter(c => (U[c] || 0) >= Q[c]).length;
-      const noQ = Object.keys(U).filter(c => !Q[c]).reduce((x, c) => x + U[c], 0), pct = tq ? Math.min(100, tu / tq * 100) : 0;
-      return `<div class="qtot"><div class="qtn"><div><small>إجمالي الحصص</small><b>${fmt(tq)}</b></div><div><small>اتحجز منها</small><b style="color:var(--pri)">${fmt(tu)}</b></div><div><small>فاضل</small><b style="color:${left ? 'var(--ok)' : 'var(--bad)'}">${fmt(left)}</b></div><div><small>إبراشيات خلصت</small><b style="color:${fullN ? 'var(--bad)' : 'inherit'}">${fmt(fullN)} من ${fmt(qs.length)}</b></div></div>
-        <div class="bar big"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : pct > 85 ? 'var(--warn)' : 'var(--pri)'}"></i></div>
-        <div class="small mut">${fmt(Math.round(pct))}% من إجمالي الحصص اتحجز${over ? ` · <span style="color:var(--bad)">${fmt(over)} محجوزين فوق الحصة</span>` : ''}${noQ ? ` · ${fmt(noQ)} محجوزين في إبراشيات من غير حصة` : ''}</div></div>`;
-    })() : ''}
-    ${isAdmin() && pend.length ? `<div class="qreqs">${pend.map(r => `<div class="qreq" data-id="${esc(r.id)}"><div><b>${esc(r.byName || userName(r.by))}</b> عايز يزوّد <b>${esc(r.church)}</b> <b style="color:var(--pri)">${fmt(r.amount)} شاب</b><div class="small mut">دلوقتي ${fmt(U[r.church] || 0)}${Q[r.church] ? ' من ' + fmt(Q[r.church]) : ''} · ${esc(r.at)}${r.note ? ' · «' + esc(r.note) + '»' : ''}</div></div>
+    ${(() => {
+      // الحصص الموزعة مقارنةً بعدد المؤتمر (الأماكن في الإعدادات) — عشان ماتوزعش أكتر من المؤتمر
+      const caps = S.settings.caps || {}, cap = S.regions.reduce((x, r) => x + (caps[r.k] || 0), 0);
+      const dq = r => (S.dioceses[r.k] || []).reduce((x, c) => x + (Q[c] || 0), 0), tq = S.regions.reduce((x, r) => x + dq(r), 0);
+      const booked = Object.values(U).reduce((x, n) => x + n, 0), left = cap - tq, pct = cap ? Math.min(100, tq / cap * 100) : 0;
+      if (!cap) return `<div class="qtot"><div class="small">حدد <b>عدد الأماكن</b> لكل منطقة من <a href="#settings">الإعدادات</a> عشان تشوف فاضل كام تتوزع حصص. موزّع دلوقتي ${fmt(tq)}.</div></div>`;
+      return `<div class="qtot"><div class="qtn"><div><small>عدد المؤتمر</small><b>${fmt(cap)}</b></div><div><small>اتوزع حصص</small><b style="color:var(--pri)">${fmt(tq)}</b></div>
+          <div><small>${left >= 0 ? 'فاضل تتوزع' : 'موزّع زيادة عن المؤتمر'}</small><b style="color:${left > 0 ? 'var(--ok)' : left === 0 ? 'inherit' : 'var(--bad)'}">${fmt(Math.abs(left))}</b></div><div><small>اتحجز فعلاً</small><b>${fmt(booked)}</b></div></div>
+        <div class="bar big"><i style="width:${pct}%;background:${tq > cap ? 'var(--bad)' : pct > 90 ? 'var(--warn)' : 'var(--pri)'}"></i></div>
+        ${left < 0 ? `<div class="msg bad" style="margin:0">⚠️ الحصص اللي وزعتها (${fmt(tq)}) أكتر من عدد المؤتمر (${fmt(cap)}) بـ ${fmt(-left)} — قلّل حصص أو زوّد الأماكن.</div>` : ''}
+        <div class="qregs">${S.regions.map(r => { const c = caps[r.k] || 0, q = dq(r); return `<span class="${c && q > c ? 'over' : ''}">${esc(r.n)}: موزّع <b>${fmt(q)}</b>${c ? ` من ${fmt(c)} — ${q > c ? 'زيادة ' + fmt(q - c) : 'فاضل ' + fmt(c - q)}` : ''}</span>`; }).join('')}</div></div>`;
+    })()}
+    ${isAdmin() && pend.length ? `<div class="qreqs">${pend.map(r => `<div class="qreq" data-id="${esc(r.id)}"><div><b>${esc(r.byName || userName(r.by))}</b> عايز يزوّد <b>${esc(r.church)}</b> <b style="color:var(--pri)">${fmt(r.amount)} شاب</b><div class="small mut">دلوقتي ${fmt(U[r.church] || 0)}${Q[r.church] ? ' من ' + fmt(Q[r.church]) : ''}${(() => { const caps = S.settings.caps || {}, cap = S.regions.reduce((x, k) => x + (caps[k.k] || 0), 0), tq = Object.values(Q).reduce((x, n) => x + n, 0); return cap ? ` · فاضل تتوزع ${fmt(cap - tq)}` : ''; })()} · ${esc(r.at)}${r.note ? ' · «' + esc(r.note) + '»' : ''}</div></div>
       <div style="display:flex;gap:6px;align-items:center"><input type="number" min="1" value="${esc(r.amount)}" class="qamt" style="width:80px"><button class="btn sm pri" data-ok>وافق</button><button class="btn sm" data-no style="color:var(--bad)">رفض</button></div></div>`).join('')}</div>` : ''}
     ${!has ? '<p class="small mut" style="margin:10px 0 0">مفيش حصص — الخدام يقدروا يسجلوا أي عدد. دوس «تعديل الحصص» عشان تحدد أقصى عدد لكل إبراشية.</p>'
       : `<div class="qgrid">${rows.map(x => { const full = x.q && x.u >= x.q, pct = x.q ? Math.min(100, x.u / x.q * 100) : 0;
@@ -736,12 +740,26 @@ function wireQuotaCard(m) {
 function quotaDlg(done) {
   const Q = Object.assign({}, S.quotas || {}), U = S.quotaUse || {};
   const md = modal({ title: 'حصة كل إبراشية', body: `<p class="small mut" style="margin-top:0">أقصى عدد شباب يتحجز من كل إبراشية (من كل الخدام مع بعض). سيبها فاضية = من غير حد. انت كأدمن تقدر تسجل فوق الحصة.</p>
+    <div class="qlive" id="qLive"></div>
     <div style="display:flex;gap:8px;align-items:end;margin-bottom:12px"><label class="f" style="flex:1">نفس العدد لكل الإبراشيات<input type="number" min="0" id="qAll" placeholder="مثلاً 40"></label><button class="btn" type="button" id="qAllGo">طبّق</button></div>
     ${S.regions.map(r => `<fieldset class="ldb"><legend><b>${esc(r.n)}</b></legend><div class="qedit">${(S.dioceses[r.k] || []).map(c => `<label><span>${esc(c)}<small class="mut"> · محجوز ${fmt(U[c] || 0)}</small></span><input type="number" min="0" data-c="${esc(c)}" value="${Q[c] || ''}" placeholder="—"></label>`).join('')}</div></fieldset>`).join('')}`,
     foot: '<button class="btn pri" id="qS">حفظ</button><button class="btn" id="qX">رجوع</button>' });
   $('#qX', md.el).onclick = md.close;
-  $('#qAllGo', md.el).onclick = () => { const v = $('#qAll', md.el).value; $$('[data-c]', md.el).forEach(i => { i.value = v; }); };
-  $('#qS', md.el).onclick = e => {
+  const caps = S.settings.caps || {}, cap = S.regions.reduce((x, r) => x + (caps[r.k] || 0), 0);
+  const live = () => {
+    const sum = k => $$('[data-c]', md.el).filter(i => !k || (S.dioceses[k] || []).includes(i.dataset.c)).reduce((x, i) => x + (Math.round(Number(i.value) || 0)), 0);
+    const tq = sum(), left = cap - tq;
+    $('#qLive', md.el).innerHTML = cap ? `<b>موزّع ${fmt(tq)} من ${fmt(cap)}</b> — ${left >= 0 ? `فاضل <b style="color:var(--ok)">${fmt(left)}</b>` : `<b style="color:var(--bad)">زيادة ${fmt(-left)} عن عدد المؤتمر</b>`}
+      <div class="small">${S.regions.map(r => { const c = caps[r.k] || 0, q = sum(r.k); return `${esc(r.n)}: ${fmt(q)}${c ? ' من ' + fmt(c) : ''}${c && q > c ? ' <b style="color:var(--bad)">(زيادة ' + fmt(q - c) + ')</b>' : ''}`; }).join(' · ')}</div>`
+      : `موزّع ${fmt(tq)} — <span class="small">حدد عدد الأماكن من الإعدادات عشان تقارن</span>`;
+    $('#qLive', md.el).classList.toggle('over', cap && tq > cap);
+    return { tq, left };
+  };
+  md.el.addEventListener('input', e => { if (e.target.matches('[data-c]')) live(); });
+  live();
+  $('#qAllGo', md.el).onclick = () => { const v = $('#qAll', md.el).value; $$('[data-c]', md.el).forEach(i => { i.value = v; }); live(); };
+  $('#qS', md.el).onclick = async e => {
+    const L = live(); if (cap && L.left < 0 && await ask('الحصص أكتر من المؤتمر', `انت موزّع ${fmt(L.tq)} وعدد المؤتمر ${fmt(cap)} (زيادة ${fmt(-L.left)}). تحفظ برضه؟`, 'احفظ برضه', 'bad') == null) return;
     const out = {}; let low = [];
     $$('[data-c]', md.el).forEach(i => { const n = Math.round(Number(i.value) || 0); if (n > 0) { out[i.dataset.c] = n; if ((U[i.dataset.c] || 0) > n) low.push(i.dataset.c); } });
     busy(e.currentTarget, async () => { try { const r = await api('quotaSave', { quotas: out }); S.quotas = r.quotas; S.quotaUse = r.quotaUse; md.close(); toast(low.length ? `اتحفظ — ${low.length} إبراشية محجوز فيها أكتر من حصتها (مش هيتلغي حد، بس مش هيتسجل فيها تاني)` : 'اتحفظ'); done && done(); } catch (x) { toast(x.message, 'bad'); } });

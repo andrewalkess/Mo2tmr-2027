@@ -330,3 +330,6 @@ input.bad{border-color:var(--bad)!important}input.good{border-color:var(--ok)!im
 .qtn{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.qtn small{display:block;color:var(--mut);font-size:13px}.qtn b{font-size:26px;font-weight:800}
 @media(max-width:640px){.qtn{grid-template-columns:repeat(2,1fr)}}
 .bar.big{height:12px;border-radius:99px;background:var(--card);overflow:hidden}.bar.big i{display:block;height:100%}
+
+.qregs{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mut)}.qregs b{color:var(--ink)}.qregs .over,.qregs .over b{color:var(--bad)}
+.qlive{padding:10px 12px;border-radius:12px;background:var(--soft);margin-bottom:12px;display:grid;gap:4px}.qlive.over{background:color-mix(in srgb,var(--bad) 10%,var(--card))}
