@@ -36,7 +36,6 @@ const I = {
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
   bed: '<path d="M3 18V7M3 14h18v4M21 18v-4a3 3 0 0 0-3-3h-8v3"/><circle cx="7" cy="11" r="2"/>',
-  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'
 };
@@ -165,7 +164,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { dupIgnore: d.dupIgnore || [], gather: d.gather || { regions: {}, dioceses: {} }, driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { quotas: d.quotas || {}, quotaUse: d.quotaUse || {}, quotaReqs: d.quotaReqs || [], gather: d.gather || { regions: {}, dioceses: {} }, driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -187,10 +186,10 @@ function views() {
   // مشاهدة فقط: لوحة التحكم والحجوزات (وحسابي عشان يغيّر كلمة السر)
   if (isViewer()) return [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['account', 'حسابي', 'user']];
   return isAdmin()
-    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe']].concat(S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['checkin', 'الحضور', 'check'], ['housing', 'التسكين', 'bed'], ['dups', 'مراجعة التكرار', 'copy'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']])
+    ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe']].concat(S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['checkin', 'الحضور', 'check'], ['housing', 'التسكين', 'bed'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']])
     : [['add', 'حجز جديد', 'plus']].concat(S.user && S.user.selfLink && S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['bookings', 'حجوزاتي', 'list']], S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
 }
-function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}${k === 'dups' && dupCount() ? `<em class="badge">${fmt(dupCount())}</em>` : ''}${k === 'requests' && S.reqPending ? `<em class="badge">${fmt(S.reqPending)}</em>` : ''}</a>`).join(''); }
+function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'dashboard' && isAdmin() && qPending() ? `<em class="badge">${fmt(qPending())}</em>` : ''}${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}${k === 'requests' && S.reqPending ? `<em class="badge">${fmt(S.reqPending)}</em>` : ''}</a>`).join(''); }
 function route() {
   if (!S.user) return;
   const vs = views().map(v => v[0]); let v = location.hash.slice(1);
@@ -199,7 +198,7 @@ function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (sv ? 'servants' : v)));
   const m = $('#main'); m.innerHTML = '';
   if (sv) { vServant(m, sv); window.scrollTo(0, 0); return; }
-  ({ dups: vDups, housing: vHousing, requests: vRequests, online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
+  ({ housing: vHousing, requests: vRequests, online: vOnline, checkin: vCheckin, servants: vServants, dashboard: vDash, bookings: vBookings, add: vAdd, users: vUsers, settings: vSettings, log: vLog, account: vAccount })[v](m);
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -232,6 +231,7 @@ function vDash(m) {
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="row"><span>${cap ? (cap - x.confirmed > 0 ? 'فاضي ' + fmt(cap - x.confirmed) : 'كامل العدد') : 'مؤكد'}</span><span>${x.waitlist ? fmt(x.waitlist) + ' انتظار · ' : ''}${fmt(x.paid)} ج</span></div><div class="row" style="margin-top:4px"><span>🚌 باص ${fmt(x.bus)}</span><span>من غير باص ${fmt(x.self)}</span></div></div>`;
   }).join('')}</div>
+  ${quotaCard()}
   ${(() => {
     const act = S.bookings; // كل اللي اتحصّل حتى الملغي
     const sum = (k, r) => act.filter(b => b.pay === k && (!r || b.region === r)).reduce((a, b) => a + b.paid, 0);
@@ -251,6 +251,7 @@ function vDash(m) {
     <div class="card"><h3>آخر الحجوزات</h3>${recent.length ? recent.map(b => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(b.name)}</b><div class="small mut">${regionTag(b.region)} · ${esc(userName(b.servant))}</div></div><div style="text-align:end">${pill(b.status)}<div class="small mut">${esc(b.createdAt)}</div></div></div>`).join('') : '<div class="empty">لسه مفيش حجوزات</div>'}<a href="#bookings" class="btn ghost" style="margin-top:8px">كل الحجوزات ←</a></div>
   </div>`;
   $('#rf').onclick = e => reload(e.currentTarget);
+  wireQuotaCard(m);
 }
 
 /* ---------------- bookings list ---------------- */
@@ -376,7 +377,7 @@ function editBooking(b) {
     ${b.status === 'cancelled' ? '<button class="btn" id="eRestore" type="button">استرجاع الحجز</button>' : '<button class="btn" id="eCancel" type="button" style="color:var(--bad)">إلغاء الحجز</button>'}<button class="btn bad" id="eDel" type="button">مسح نهائي</button></div></div>`,
     foot: `<button class="btn pri" id="eSave">حفظ التعديلات</button><button class="btn" id="eClose">رجوع</button>` });
   const f = $('#ef', m.el);
-  wireDiocese(f);
+  wireDiocese(f); wireQuota(f);
   wirePhone($('[name=phone]', f), $('.phint', f));
   $('[name=status]', f).onchange = e => { $('#crWrap', f).hidden = e.target.value !== 'cancelled'; };
   $$('[name=bus]', f).forEach(r => r.onchange = () => { $('[name=price]', f).value = priceOf(r.value); });
@@ -453,7 +454,7 @@ function vAdd(m) {
   if (closed) return;
   wireMode();
   const f = $('#af'), nameIn = $('[name=name]', f), phoneIn = $('[name=phone]', f);
-  wireDiocese(f);
+  wireDiocese(f); wireQuota(f);
   const drawRecent = () => {
     const mine = S.bookings.filter(b => b.servant === S.user.username).sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 8);
     $('#rl').innerHTML = mine.length ? mine.map(b => `<div class="recent"><span class="code">${esc(b.id)}</span><span><b>${esc(b.name)}</b><div class="small mut">${esc(b.church)}</div></span><span style="text-align:end">${fmt(b.paid)}<div>${payTag(b.pay)}</div></span></div>`).join('') : '<div class="empty" style="padding:20px">لسه ما سجلتش حد</div>';
@@ -477,7 +478,7 @@ function vAdd(m) {
     if (er) { $('#am').innerHTML = `<div class="msg bad">${esc(er)}</div>`; return; }
     busy($('#aSave'), async () => {
       try {
-        const r = await api('add', d); const b = r.booking;
+        const r = await api('add', d); const b = r.booking; quotaBump(b.church, 1);
         S.lastRegion = b.region;
         try { localStorage.setItem('confRegion', b.region); localStorage.setItem('confSticky', JSON.stringify({ region: b.region, church: b.church, bus: b.bus, pay: b.pay })); } catch (x) {}
         S.bookings.push(b); drawRecent();
@@ -517,7 +518,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
     <p class="small mut" style="margin:12px 0 0">سجّل الشباب بعد ما يدفعوا بس. كل واحد بياخد سيريال، والسيريالات بتبقى ورا بعض.</p>
   </div>`;
   const gf = $('#gf'), tb = $('#gRows');
-  wireDiocese(gf);
+  wireDiocese(gf); wireQuota(gf);
   const opt = (map, v) => `<option value="">زي الكل</option>` + Object.entries(map).map(([k, n]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${n}</option>`).join('');
   const addRow = (focus, d) => {
     d = d || {};
@@ -593,7 +594,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
       try {
         const r = await api('addGroup', { region: d.region, church: d.church, bus: d.bus, pay: d.pay, gender: d.gender, rows: rows.map(x => ({ name: x.name, phone: x.phone, gender: x.gender, bus: x.bus, pay: x.pay })) });
         try { localStorage.setItem('confSticky', JSON.stringify({ region: d.region, church: d.church, bus: d.bus, pay: d.pay, gender: d.gender })); } catch (x) {}
-        r.saved.forEach(x => { S.bookings.push(x.booking); const tr = rows[x.i].tr; setErr(tr, ''); tr.remove(); });
+        r.saved.forEach(x => { S.bookings.push(x.booking); quotaBump(x.booking.church, 1); const tr = rows[x.i].tr; setErr(tr, ''); tr.remove(); });
         r.failed.forEach(x => setErr(rows[x.i].tr, x.error));
         if (!realRows().length) addRow(false);
         renum(); calc();
@@ -697,77 +698,72 @@ function credDlg(name, user, pw) {
   $('#cp', m.el).onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); } catch (e) { toast('انسخ النص يدوي', 'bad'); } };
 }
 
-/* ---------------- كشف التكرار الذكي ---------------- */
-const normName = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/(^|\s)عبد\s+/g, '$1عبد').replace(/(^|\s)ابو\s+/g, '$1ابو').replace(/\s+/g, ' ').trim().toLowerCase();
-const lev = (a, b, cap) => {
-  if (Math.abs(a.length - b.length) > cap) return cap + 1;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i]; let best = i;
-    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); best = Math.min(best, cur[j]); }
-    if (best > cap) return cap + 1; prev = cur;
-  }
-  return prev[b.length];
-};
-const oneDigitOff = (p, q) => { if (!p || !q || p.length !== q.length || p === q) return false; let d = 0; for (let i = 0; i < p.length; i++) if (p[i] !== q[i] && ++d > 1) return false; return d === 1; };
-let _dupCache = null;
-function findDups() {
-  const list = (S.bookings || []).filter(b => b.status !== 'cancelled');
-  const key = list.length + '|' + (S.dupIgnore || []).length + '|' + list.map(b => b.id + b.name + b.phone).join('').length;
-  if (_dupCache && _dupCache.key === key && _dupCache.ref === S.bookings) return _dupCache.groups;
-  const N = list.map(b => { const n = normName(b.name); return { b, n, w: n.split(' ') }; });
-  const byFirst = {}; N.forEach(x => { (byFirst[x.w[0]] = byFirst[x.w[0]] || []).push(x); });
-  const par = {}, find = x => par[x] === x ? x : (par[x] = find(par[x])), why = {};
-  N.forEach(x => { par[x.b.id] = x.b.id; });
-  const link = (a, b, r, strong) => { par[find(a.b.id)] = find(b.b.id); const k = [a.b.id, b.b.id].sort((x, y) => x - y).join(','); (why[k] = why[k] || []).push({ r, strong }); };
-  Object.values(byFirst).forEach(g => {
-    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
-      const A = g[i], B = g[j], same = A.b.church === B.b.church;
-      if (A.n === B.n) { if (same) link(A, B, 'نفس الاسم بالظبط', true); else link(A, B, 'نفس الاسم في إبراشيتين مختلفين', false); continue; }
-      const [s1, s2] = A.w.length <= B.w.length ? [A, B] : [B, A];
-      if (s1.w.length >= 2 && s2.n.startsWith(s1.n + ' ')) { link(A, B, 'نفس الاسم وواحد فيهم ناقص كلمة' + (same ? '' : ' (إبراشية مختلفة)'), same); continue; }
-      if (A.w.length >= 2 && B.w.length >= 2 && A.w[1] === B.w[1] && lev(A.n, B.n, 2) <= 2 && same) { link(A, B, 'اسم شبه بعض (غلطة كتابة؟)', false); continue; }
-      if (oneDigitOff(A.b.phone, B.b.phone) && (A.w[1] === B.w[1])) link(A, B, 'الرقم مختلف في رقم واحد بس', false);
-    }
-  });
-  const groups = {}; N.forEach(x => { const r = find(x.b.id); (groups[r] = groups[r] || []).push(x.b); });
-  const ign = new Set(S.dupIgnore || []);
-  const out = Object.values(groups).filter(g => g.length > 1).map(g => {
-    g.sort((a, b) => Number(a.id) - Number(b.id));
-    const ids = g.map(b => b.id), reasons = [], strong = Object.entries(why).some(([k, v]) => k.split(',').every(id => ids.includes(id)) && v.some(x => x.strong));
-    Object.entries(why).forEach(([k, v]) => { if (k.split(',').every(id => ids.includes(id))) v.forEach(x => { if (!reasons.includes(x.r)) reasons.push(x.r); }); });
-    return { key: ids.slice().sort((a, b) => a - b).join(','), list: g, reasons, strong };
-  }).filter(g => !ign.has(g.key)).sort((a, b) => (b.strong - a.strong) || (b.list.length - a.list.length));
-  _dupCache = { key, ref: S.bookings, groups: out };
-  return out;
+/* ---------------- حصة كل إبراشية ---------------- */
+const qPending = () => (S.quotaReqs || []).filter(r => r.status === 'pending').length;
+const quotaBump = (c, n) => { if (S.quotaUse) { S.quotaUse[c] = (S.quotaUse[c] || 0) + n; } document.querySelectorAll('form').forEach(f => f._quota && f._quota()); };
+function quotaCard() {
+  const Q = S.quotas || {}, U = S.quotaUse || {}, has = Object.keys(Q).length, pend = (S.quotaReqs || []).filter(r => r.status === 'pending');
+  if (!has && !isAdmin()) return '';
+  const rows = S.regions.flatMap(r => (S.dioceses[r.k] || []).filter(c => Q[c] || U[c]).map(c => ({ c, r: r.k, u: U[c] || 0, q: Q[c] || 0 })))
+    .sort((a, b) => (b.q ? b.u / b.q : 0) - (a.q ? a.u / a.q : 0) || b.u - a.u);
+  return `<div class="card" style="margin-bottom:18px" id="qCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">حصة كل إبراشية</h3>${isAdmin() ? '<button class="btn sm" id="qEdit">تعديل الحصص</button>' : ''}</div>
+    ${isAdmin() && pend.length ? `<div class="qreqs">${pend.map(r => `<div class="qreq" data-id="${esc(r.id)}"><div><b>${esc(r.byName || userName(r.by))}</b> عايز يزوّد <b>${esc(r.church)}</b> <b style="color:var(--pri)">${fmt(r.amount)} شاب</b><div class="small mut">دلوقتي ${fmt(U[r.church] || 0)}${Q[r.church] ? ' من ' + fmt(Q[r.church]) : ''} · ${esc(r.at)}${r.note ? ' · «' + esc(r.note) + '»' : ''}</div></div>
+      <div style="display:flex;gap:6px;align-items:center"><input type="number" min="1" value="${esc(r.amount)}" class="qamt" style="width:80px"><button class="btn sm pri" data-ok>وافق</button><button class="btn sm" data-no style="color:var(--bad)">رفض</button></div></div>`).join('')}</div>` : ''}
+    ${!has ? '<p class="small mut" style="margin:10px 0 0">مفيش حصص — الخدام يقدروا يسجلوا أي عدد. دوس «تعديل الحصص» عشان تحدد أقصى عدد لكل إبراشية.</p>'
+      : `<div class="qgrid">${rows.map(x => { const full = x.q && x.u >= x.q, pct = x.q ? Math.min(100, x.u / x.q * 100) : 0;
+        return `<div class="qrow ${full ? 'full' : ''}"><span>${esc(x.c)}</span><span class="qn">${fmt(x.u)}${x.q ? ' من ' + fmt(x.q) : ' <small class="mut">من غير حصة</small>'}</span><div class="bar"><i style="width:${pct}%;background:${full ? 'var(--bad)' : pct > 85 ? 'var(--warn)' : 'var(--ok)'}"></i></div></div>`; }).join('')}</div>`}
+  </div>`;
 }
-const dupCount = () => { try { return findDups().length; } catch (e) { return 0; } };
-const DP = { tab: 'all' };
-function vDups(m) {
-  const G = findDups(), shown = G.filter(g => DP.tab === 'all' || (DP.tab === 'strong' ? g.strong : !g.strong));
-  m.innerHTML = head('مراجعة التكرار', 'حجوزات ممكن تكون لنفس الشخص — راجعها وقرر', '') +
-    (G.length ? `<div class="citabs" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
-      <button data-t="all" class="${DP.tab === 'all' ? 'on' : ''}">الكل <span>${fmt(G.length)}</span></button>
-      <button data-t="strong" class="${DP.tab === 'strong' ? 'on' : ''}">غالباً تكرار <span>${fmt(G.filter(g => g.strong).length)}</span></button>
-      <button data-t="weak" class="${DP.tab === 'weak' ? 'on' : ''}">محتاج تبص <span>${fmt(G.filter(g => !g.strong).length)}</span></button></div>` : '') +
-    (shown.length ? shown.map(g => `<div class="card dupc ${g.strong ? 'strong' : ''}" data-k="${esc(g.key)}">
-      <div class="duph"><div>${g.reasons.map(r => `<span class="pill ${g.strong ? 'bad' : 'warn'}">${esc(r)}</span>`).join(' ')}</div><button class="btn sm" data-ok>✓ مش تكرار</button></div>
-      <div class="tbl"><table><thead><tr><th>سيريال</th><th>الاسم</th><th>الموبايل</th><th>الإبراشية</th><th>سجّله</th><th>الحالة</th><th>الدفع</th><th></th></tr></thead><tbody>
-      ${g.list.map(b => `<tr><td><b>${esc(b.id)}</b></td><td><b>${esc(b.name)}</b></td><td dir="ltr" style="text-align:right">${esc(b.phone)}</td><td>${esc(b.church)}</td><td>${esc(userName(b.servant))}<div class="small mut">${esc(String(b.createdAt || '').slice(0, 16))}</div></td>
-        <td>${b.status === 'waitlist' ? '<span class="pill warn">انتظار</span>' : '<span class="pill ok">مؤكد</span>'}</td><td>${fmt(b.paid)} ج<div>${busTag(b.bus)}</div></td>
-        <td style="white-space:nowrap"><button class="btn sm" data-ed="${esc(b.id)}">تعديل</button> <button class="btn sm" data-cn="${esc(b.id)}" style="color:var(--bad)">إلغاء</button></td></tr>`).join('')}</tbody></table></div></div>`).join('')
-      : `<div class="card empty">${G.length ? 'مفيش حاجة هنا' : '✓ مفيش تكرار — كل الحجوزات شكلها لأشخاص مختلفين'}</div>`) +
-    ((S.dupIgnore || []).length ? `<p class="small mut" style="margin-top:12px">${fmt(S.dupIgnore.length)} مجموعة علّمت عليها «مش تكرار» — <a href="#" id="dpReset">رجّعهم</a></p>` : '');
-  $$('.citabs button[data-t]', m).forEach(b => b.onclick = () => { DP.tab = b.dataset.t; vDups(m); });
-  const byId = id => S.bookings.find(b => b.id === id);
-  m.onclick = async e => {
-    const ed = e.target.closest('[data-ed]'), cn = e.target.closest('[data-cn]'), ok = e.target.closest('[data-ok]');
-    if (ed) return editBooking(byId(ed.dataset.ed));
-    if (cn) return doCancel(byId(cn.dataset.cn));
-    if (ok) { const k = ok.closest('.dupc').dataset.k; busy(ok, async () => { try { const r = await api('dupIgnore', { ids: k.split(',') }); S.dupIgnore = r.dupIgnore; buildNav(); $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === 'dups')); vDups(m); toast('اتشالت من المراجعة'); } catch (x) { toast(x.message, 'bad'); } }); }
-    if (e.target.id === 'dpReset') { e.preventDefault(); if (await ask('ترجّع كله؟', 'كل المجموعات اللي علّمت عليها «مش تكرار» هترجع تظهر.', 'رجّع') == null) return;
-      for (const k of S.dupIgnore.slice()) { try { const r = await api('dupIgnore', { ids: k.split(','), undo: true }); S.dupIgnore = r.dupIgnore; } catch (x) {} } buildNav(); vDups(m); }
+function wireQuotaCard(m) {
+  const c = $('#qCard', m); if (!c) return;
+  $('#qEdit', c) && ($('#qEdit', c).onclick = () => quotaDlg(() => route()));
+  $$('.qreq', c).forEach(el => {
+    const go = approve => e => busy(e.currentTarget, async () => {
+      try { const r = await api('quotaDecide', { id: el.dataset.id, approve, amount: $('.qamt', el).value }); Object.assign(S, { quotas: r.quotas, quotaUse: r.quotaUse, quotaReqs: r.quotaReqs }); toast(approve ? 'اتزودت الحصة' : 'اترفض الطلب'); buildNav(); route(); } catch (x) { toast(x.message, 'bad'); }
+    });
+    $('[data-ok]', el).onclick = go(true); $('[data-no]', el).onclick = go(false);
+  });
+}
+function quotaDlg(done) {
+  const Q = Object.assign({}, S.quotas || {}), U = S.quotaUse || {};
+  const md = modal({ title: 'حصة كل إبراشية', body: `<p class="small mut" style="margin-top:0">أقصى عدد شباب يتحجز من كل إبراشية (من كل الخدام مع بعض). سيبها فاضية = من غير حد. انت كأدمن تقدر تسجل فوق الحصة.</p>
+    <div style="display:flex;gap:8px;align-items:end;margin-bottom:12px"><label class="f" style="flex:1">نفس العدد لكل الإبراشيات<input type="number" min="0" id="qAll" placeholder="مثلاً 40"></label><button class="btn" type="button" id="qAllGo">طبّق</button></div>
+    ${S.regions.map(r => `<fieldset class="ldb"><legend><b>${esc(r.n)}</b></legend><div class="qedit">${(S.dioceses[r.k] || []).map(c => `<label><span>${esc(c)}<small class="mut"> · محجوز ${fmt(U[c] || 0)}</small></span><input type="number" min="0" data-c="${esc(c)}" value="${Q[c] || ''}" placeholder="—"></label>`).join('')}</div></fieldset>`).join('')}`,
+    foot: '<button class="btn pri" id="qS">حفظ</button><button class="btn" id="qX">رجوع</button>' });
+  $('#qX', md.el).onclick = md.close;
+  $('#qAllGo', md.el).onclick = () => { const v = $('#qAll', md.el).value; $$('[data-c]', md.el).forEach(i => { i.value = v; }); };
+  $('#qS', md.el).onclick = e => {
+    const out = {}; let low = [];
+    $$('[data-c]', md.el).forEach(i => { const n = Math.round(Number(i.value) || 0); if (n > 0) { out[i.dataset.c] = n; if ((U[i.dataset.c] || 0) > n) low.push(i.dataset.c); } });
+    busy(e.currentTarget, async () => { try { const r = await api('quotaSave', { quotas: out }); S.quotas = r.quotas; S.quotaUse = r.quotaUse; md.close(); toast(low.length ? `اتحفظ — ${low.length} إبراشية محجوز فيها أكتر من حصتها (مش هيتلغي حد، بس مش هيتسجل فيها تاني)` : 'اتحفظ'); done && done(); } catch (x) { toast(x.message, 'bad'); } });
   };
+}
+// سطر الحصة تحت اختيار الإبراشية في فورم الحجز
+function wireQuota(form) {
+  const sel = $('[name=church]', form); if (!sel) return;
+  let line = $('.qline', form);
+  if (!line) { line = document.createElement('div'); line.className = 'qline full'; (sel.closest('label') || sel).after(line); }
+  const draw = () => {
+    const c = sel.value, q = (S.quotas || {})[c], u = (S.quotaUse || {})[c] || 0;
+    if (!c || !q) { line.innerHTML = ''; line.hidden = true; return; }
+    line.hidden = false;
+    const left = q - u, mine = (S.quotaReqs || []).filter(r => r.church === c && r.by === S.user.username).pop();
+    line.className = 'qline full ' + (left <= 0 ? 'full-q' : left <= 5 ? 'low' : '');
+    line.innerHTML = `<span>حصة ${esc(c)}: <b>${fmt(u)} من ${fmt(q)}</b> — ${left > 0 ? 'فاضل <b>' + fmt(left) + '</b>' : '<b>الحصة خلصت</b>'}</span>
+      ${mine && mine.status === 'pending' ? `<span class="small">⏳ طلبت زيادة ${fmt(mine.amount)} ومستني الأدمن</span>` : mine && mine.status === 'approved' && left > 0 ? `<span class="small" style="color:var(--ok)">✓ الأدمن زوّد ${fmt(mine.granted)}</span>` : mine && mine.status === 'rejected' ? '<span class="small" style="color:var(--bad)">الأدمن رفض آخر طلب زيادة</span>' : ''}
+      ${S.user.role === 'servant' ? '<button type="button" class="btn sm" data-qreq>اطلب زيادة</button>' : ''}`;
+    const b = $('[data-qreq]', line); if (b) b.onclick = () => quotaReqDlg(c, draw);
+  };
+  sel.addEventListener('change', draw); form._quota = draw; draw();
+}
+function quotaReqDlg(church, done) {
+  const md = modal({ title: 'اطلب زيادة حصة ' + church, size: 'sm', body: `<form id="qrf" class="grid" novalidate>
+    <label class="f full">محتاج كام زيادة؟<input name="amount" type="number" min="1" inputmode="numeric" value="5"></label>
+    <label class="f full">ملاحظة للأدمن <small>اختياري</small><input name="note" placeholder="مثلاً: فيه 6 شباب دفعوا ومستنيين"></label><div class="full" id="qrm"></div></form>`,
+    foot: '<button class="btn pri" id="qrS">ابعت الطلب</button><button class="btn" id="qrX">رجوع</button>' });
+  $('#qrX', md.el).onclick = md.close;
+  $('#qrS', md.el).onclick = e => { const d = formData($('#qrf', md.el)); busy(e.currentTarget, async () => {
+    try { const r = await api('quotaRequest', { church, amount: d.amount, note: d.note }); S.quotaReqs = r.quotaReqs; md.close(); toast('الطلب وصل للأدمن'); done && done(); } catch (x) { $('#qrm', md.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; } }); };
 }
 
 /* ---------------- أماكن التجمع (للي حاجزين باص) ---------------- */

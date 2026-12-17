@@ -50,7 +50,7 @@ var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1, roomLookup: 1, findMe: 1, linkInfo: 1, linkSubmit: 1, linkStatus: 1 };
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', selfReg: false, caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, dupIgnore:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
+var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, quotaSave:1, quotaRequest:1, quotaDecide:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/\D/g, '');
@@ -249,6 +249,18 @@ function Core(A) {
   function roomKey(b, r) { return b + '|' + r; }
   // التسكينات الحالية (بتتجاهل الحجوزات الملغية والأوض اللي اتشالت)
   // مكان ووقت التجمع للي حاجزين باص: لكل منطقة، ولأي إبراشية لوحدها لو مختلفة
+  // ---------- حصة كل إبراشية (أقصى عدد شباب) ----------
+  function quotas() { var q = (A.getKV && A.getKV('quotas')) || {}, o = {}; Object.keys(q).forEach(function (k) { var n = Math.round(Number(q[k]) || 0); if (n > 0) o[k] = n; }); return o; }
+  function quotaUse(list) { var c = {}; (list || books()).forEach(function (b) { if (b.status !== 'cancelled') c[b.church] = (c[b.church] || 0) + 1; }); return c; }
+  function quotaReqs() { return ((A.getKV && A.getKV('quotaReqs')) || []); }
+  // الخدام لازم يلتزموا بالحصة — الأدمن مستثنى
+  function checkQuota(church, adding, u, list) {
+    if (u && u.role === 'admin') return;
+    var q = quotas()[church]; if (!q) return;
+    var used = quotaUse(list)[church] || 0, left = q - used;
+    if (adding > left) err(left > 0 ? 'حصة إبراشية ' + church + ' فاضل فيها ' + left + ' بس (' + used + ' من ' + q + ') — قلّل العدد أو اطلب زيادة من الأدمن'
+                                    : 'حصة إبراشية ' + church + ' خلصت (' + used + ' من ' + q + ') — اطلب زيادة من الأدمن');
+  }
   function gatherCfg() {
     var g = (A.getKV && A.getKV('gather')) || {}, one = function (x) { x = x || {}; return { place: str(x.place, 150), time: str(x.time, 100), map: /^https?:\/\//.test(String(x.map || '')) ? str(x.map, 300) : '' }; };
     var out = { regions: {}, dioceses: {} };
@@ -309,6 +321,7 @@ function Core(A) {
       var x = linkUser(d.code), s = settings();
       if (!s.open) err('الحجز مقفول دلوقتي');
       if (str(d.website)) return { ok: true, servant: x.name }; // فخ للسبام
+      var qq = quotas()[str(d.church, 120)]; if (qq && (quotaUse()[str(d.church, 120)] || 0) >= qq) err('العدد المسموح لإبراشيتك اكتمل — كلّم ' + x.name);
       var church = str(d.church, 120), dl = allowedDio(x);
       if (dl.indexOf(church) < 0) err('اختار الإبراشية');
       var b = clean({ name: d.name, phone: d.phone, church: church, region: dioRegion(church, s), bus: d.bus, pay: d.pay, gender: d.gender });
@@ -454,12 +467,37 @@ function Core(A) {
       var L = layout(); L.published = !!d.on; A.setHousing(L);
       log(u.username, L.published ? 'إعلان التسكين للشباب' : 'إخفاء التسكين'); return { published: L.published };
     },
-    // «مش تكرار»: مجموعة حجوزات الأدمن راجعها
-    dupIgnore: function (d, u) {
+    // ---------- الحصص ----------
+    quotaSave: function (d, u) {
       needAdmin(u);
-      var list = A.getKV('dupIgnore') || [], key = (Array.isArray(d.ids) ? d.ids : []).map(String).sort(function (a, b) { return a - b; }).join(',');
-      if (d.undo) list = list.filter(function (k) { return k !== key; }); else if (key && list.indexOf(key) < 0) list.push(key);
-      A.setKV('dupIgnore', list.slice(-2000)); return { dupIgnore: list };
+      var q = {}; Object.keys(d.quotas || {}).forEach(function (k) { var n = Math.round(Number(d.quotas[k]) || 0); if (n > 0 && n < 100000) q[str(k, 120)] = n; });
+      A.setKV('quotas', q); log(u.username, 'تعديل حصص الإبراشيات', '', Object.keys(q).length + ' إبراشية');
+      return { quotas: quotas(), quotaUse: quotaUse() };
+    },
+    quotaRequest: function (d, u) {
+      if (u.role !== 'servant') err('الطلب ده للخدام');
+      var church = str(d.church, 120), al = allowedDio(u) || [], n = Math.round(Number(d.amount) || 0);
+      if (al.indexOf(church) < 0) err('اختار إبراشية من إبراشياتك');
+      if (n < 1 || n > 1000) err('اكتب العدد اللي محتاجه زيادة');
+      var list = quotaReqs(), old = list.filter(function (x) { return x.status === 'pending' && x.by === u.username && x.church === church; })[0];
+      if (old) { old.amount = n; old.note = str(d.note, 200); old.at = A.now(); }
+      else list.push({ id: newCode().slice(0, 8), at: A.now(), by: u.username, byName: u.name, church: church, amount: n, note: str(d.note, 200), status: 'pending', granted: 0, handledBy: '', handledAt: '' });
+      A.setKV('quotaReqs', list.slice(-500)); log(u.username, 'طلب زيادة حصة', '', church + ' +' + n);
+      return { quotaReqs: quotaReqs().filter(function (x) { return x.by === u.username; }).slice(-30) };
+    },
+    quotaDecide: function (d, u) {
+      needAdmin(u);
+      var list = quotaReqs(), r = list.filter(function (x) { return x.id === String(d.id); })[0];
+      if (!r) err('الطلب مش موجود'); if (r.status !== 'pending') err('الطلب ده اتقرر قبل كده');
+      r.handledBy = u.username; r.handledAt = A.now();
+      if (d.approve) {
+        var n = Math.round(Number(d.amount) || r.amount); if (n < 1) err('اكتب العدد');
+        var q = (A.getKV('quotas')) || {}, base = Math.max(Number(q[r.church]) || 0, quotaUse()[r.church] || 0); // الزيادة بتتحسب من اللي محجوز فعلاً لو فات الحصة
+        q[r.church] = base + n; A.setKV('quotas', q); r.status = 'approved'; r.granted = n;
+        log(u.username, 'زيادة حصة', r.by, r.church + ' +' + n + ' → ' + q[r.church]);
+      } else { r.status = 'rejected'; r.note = r.note; log(u.username, 'رفض زيادة حصة', r.by, r.church); }
+      A.setKV('quotaReqs', list);
+      return { quotas: quotas(), quotaUse: quotaUse(), quotaReqs: quotaReqs().slice(-200) };
     },
     gatherSave: function (d, u) {
       needAdmin(u);
@@ -527,6 +565,7 @@ function Core(A) {
       var r = findReq(d.id, u), s = settings();
       if (!s.open && u.role !== 'admin') err('الحجز مقفول دلوقتي');
       var b = clean({ name: d.name || r.name, phone: d.phone || r.phone, church: r.church, region: dioRegion(r.church, s) || r.region, bus: d.bus || r.bus, pay: d.pay || r.pay, gender: d.gender || r.gender });
+      checkQuota(b.church, 1, u);
       var nb = createBooking(b, r.servant, null, null, u.username, 'تأكيد تسجيل من اللينك');
       r.status = 'confirmed'; r.bookingId = nb.id; r.handledAt = A.now(); r.handledBy = u.username; r.name = nb.name; r.phone = nb.phone; r.bus = nb.bus; r.pay = nb.pay; r.gender = nb.gender;
       A.update('requests', 'id', r.id, r);
@@ -553,7 +592,11 @@ function Core(A) {
       if (u.role === 'admin' || u.role === 'viewer') { res.bookings = list; res.users = users().map(pub).map(function (x) { if (u.role === 'viewer') x.linkCode = ''; return x; }); try { res.onlinePending = onlineItems().filter(function (o) { return o.waiting; }).length; } catch (e) { res.onlinePending = 0; } }
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
       if (u.role === 'admin' && A.driveUrl) { try { res.driveUrl = A.driveUrl(); } catch (e) {} }
-      if (u.role === 'admin' && A.getKV) { res.dupIgnore = A.getKV('dupIgnore') || []; res.gather = gatherCfg(); }
+      if (u.role === 'admin' && A.getKV) { res.gather = gatherCfg(); }
+      if (A.getKV) {
+        res.quotas = quotas(); res.quotaUse = quotaUse(list);
+        var qr = quotaReqs(); res.quotaReqs = u.role === 'admin' || u.role === 'viewer' ? qr.slice(-200) : qr.filter(function (x) { return x.by === u.username; }).slice(-30);
+      }
       if (settings().selfReg && (u.role === 'admin' || hasLink(u))) { try { res.reqPending = reqs().filter(function (r) { return r.status === 'pending' && (u.role === 'admin' || r.servant === u.username); }).length; } catch (e) { res.reqPending = 0; } }
       return res;
     },
@@ -569,6 +612,7 @@ function Core(A) {
       }
       if (d.church && dioRegion(d.church)) d.region = dioRegion(d.church); // المنطقة من الإبراشية
       var b = clean(d);
+      checkQuota(b.church, 1, u);
       return { booking: createBooking(b, u.username, u.role === 'admin' && STATUS[d.status] ? d.status : '', null, u.username) };
     },
 
@@ -585,6 +629,7 @@ function Core(A) {
         if (!al.length) err('الأدمن لسه ما حددلكش إبراشيات — كلمه');
         if (al.indexOf(String(d.church || '')) < 0) err('مسموحلك تسجّل للإبراشيات اللي الأدمن حددهالك بس');
       }
+      checkQuota(String(d.church || ''), rows.filter(function (r) { return r && (r.name || r.phone); }).length, u);
       var region = dioRegion(d.church) || d.region;
       var list = books(), m = s.serialStart - 1, conf = {}, seen = {}, saved = [], failed = [], toInsert = [];
       list.forEach(function (b) { var n = Number(b.id); if (n > m) m = n; if (b.status === 'confirmed') conf[b.region] = (conf[b.region] || 0) + 1; });
