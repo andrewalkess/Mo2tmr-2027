@@ -707,6 +707,14 @@ function quotaCard() {
   const rows = S.regions.flatMap(r => (S.dioceses[r.k] || []).filter(c => Q[c] || U[c]).map(c => ({ c, r: r.k, u: U[c] || 0, q: Q[c] || 0 })))
     .sort((a, b) => (b.q ? b.u / b.q : 0) - (a.q ? a.u / a.q : 0) || b.u - a.u);
   return `<div class="card" style="margin-bottom:18px" id="qCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">حصة كل إبراشية</h3>${isAdmin() ? '<button class="btn sm" id="qEdit">تعديل الحصص</button>' : ''}</div>
+    ${has ? (() => {
+      const qs = Object.keys(Q), tq = qs.reduce((x, c) => x + Q[c], 0), tu = qs.reduce((x, c) => x + Math.min(U[c] || 0, Q[c]), 0);
+      const over = qs.reduce((x, c) => x + Math.max(0, (U[c] || 0) - Q[c]), 0), left = tq - tu, fullN = qs.filter(c => (U[c] || 0) >= Q[c]).length;
+      const noQ = Object.keys(U).filter(c => !Q[c]).reduce((x, c) => x + U[c], 0), pct = tq ? Math.min(100, tu / tq * 100) : 0;
+      return `<div class="qtot"><div class="qtn"><div><small>إجمالي الحصص</small><b>${fmt(tq)}</b></div><div><small>اتحجز منها</small><b style="color:var(--pri)">${fmt(tu)}</b></div><div><small>فاضل</small><b style="color:${left ? 'var(--ok)' : 'var(--bad)'}">${fmt(left)}</b></div><div><small>إبراشيات خلصت</small><b style="color:${fullN ? 'var(--bad)' : 'inherit'}">${fmt(fullN)} من ${fmt(qs.length)}</b></div></div>
+        <div class="bar big"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : pct > 85 ? 'var(--warn)' : 'var(--pri)'}"></i></div>
+        <div class="small mut">${fmt(Math.round(pct))}% من إجمالي الحصص اتحجز${over ? ` · <span style="color:var(--bad)">${fmt(over)} محجوزين فوق الحصة</span>` : ''}${noQ ? ` · ${fmt(noQ)} محجوزين في إبراشيات من غير حصة` : ''}</div></div>`;
+    })() : ''}
     ${isAdmin() && pend.length ? `<div class="qreqs">${pend.map(r => `<div class="qreq" data-id="${esc(r.id)}"><div><b>${esc(r.byName || userName(r.by))}</b> عايز يزوّد <b>${esc(r.church)}</b> <b style="color:var(--pri)">${fmt(r.amount)} شاب</b><div class="small mut">دلوقتي ${fmt(U[r.church] || 0)}${Q[r.church] ? ' من ' + fmt(Q[r.church]) : ''} · ${esc(r.at)}${r.note ? ' · «' + esc(r.note) + '»' : ''}</div></div>
       <div style="display:flex;gap:6px;align-items:center"><input type="number" min="1" value="${esc(r.amount)}" class="qamt" style="width:80px"><button class="btn sm pri" data-ok>وافق</button><button class="btn sm" data-no style="color:var(--bad)">رفض</button></div></div>`).join('')}</div>` : ''}
     ${!has ? '<p class="small mut" style="margin:10px 0 0">مفيش حصص — الخدام يقدروا يسجلوا أي عدد. دوس «تعديل الحصص» عشان تحدد أقصى عدد لكل إبراشية.</p>'
