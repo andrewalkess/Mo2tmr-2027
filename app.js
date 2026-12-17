@@ -164,7 +164,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { quotas: d.quotas || {}, quotaUse: d.quotaUse || {}, quotaReqs: d.quotaReqs || [], gather: d.gather || { regions: {}, dioceses: {} }, driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { quotaFull: d.quotaFull || [], quotas: d.quotas || {}, quotaUse: d.quotaUse || {}, quotaReqs: d.quotaReqs || [], gather: d.gather || { regions: {}, dioceses: {} }, driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -488,7 +488,7 @@ function vAdd(m) {
         L.innerHTML = `<div class="lastok"><div class="ser"><small>السيريال</small><b>${esc(b.id)}</b></div><div><b style="font-size:18px">✓ اتسجل ${esc(b.name)}</b><div class="mut">${esc(b.church)} · ${fmt(b.paid)} ج ${busTag(b.bus)} ${payTag(b.pay)}</div>${b.status === 'waitlist' ? '<div style="color:var(--warn);font-weight:700">على قائمة الانتظار — المنطقة كاملة</div>' : ''}</div></div>`;
         nameIn.focus();
         refresh().then(drawRecent).catch(() => {});
-      } catch (x) { $('#am').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
+      } catch (x) { $('#am').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; quotaHit(x.message, d.church); }
     });
   };
   nameIn.focus();
@@ -607,7 +607,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
         }
         if (r.failed.length) msg(`فيه ${r.failed.length} صف ما اتحفظش — السبب مكتوب تحت كل واحد، صلّحه واحفظ تاني.`);
         refresh().catch(() => {});
-      } catch (x) { msg(x.message); }
+      } catch (x) { msg(x.message); quotaHit(x.message, d.church); }
     });
   };
 }
@@ -700,10 +700,11 @@ function credDlg(name, user, pw) {
 
 /* ---------------- حصة كل إبراشية ---------------- */
 const qPending = () => (S.quotaReqs || []).filter(r => r.status === 'pending').length;
-const quotaBump = (c, n) => { if (S.quotaUse) { S.quotaUse[c] = (S.quotaUse[c] || 0) + n; } document.querySelectorAll('form').forEach(f => f._quota && f._quota()); };
+const quotaHit = (msg, c) => { if (/المسموح لإبراشية/.test(msg || '') && c && !isAdmin()) { if (!(S.quotaFull || []).includes(c)) (S.quotaFull = S.quotaFull || []).push(c); document.querySelectorAll('form').forEach(f => f._quota && f._quota()); } };
+const quotaBump = (c, n) => { if (S.quotaUse && isAdmin()) { S.quotaUse[c] = (S.quotaUse[c] || 0) + n; } document.querySelectorAll('form').forEach(f => f._quota && f._quota()); };
 function quotaCard() {
   const Q = S.quotas || {}, U = S.quotaUse || {}, has = Object.keys(Q).length, pend = (S.quotaReqs || []).filter(r => r.status === 'pending');
-  if (!has && !isAdmin()) return '';
+  if (!isAdmin()) return ''; // الحصص للأدمن بس
   const rows = S.regions.flatMap(r => (S.dioceses[r.k] || []).filter(c => Q[c] || U[c]).map(c => ({ c, r: r.k, u: U[c] || 0, q: Q[c] || 0 })))
     .sort((a, b) => (b.q ? b.u / b.q : 0) - (a.q ? a.u / a.q : 0) || b.u - a.u);
   return `<div class="card" style="margin-bottom:18px" id="qCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">حصة كل إبراشية</h3>${isAdmin() ? '<button class="btn sm" id="qEdit">تعديل الحصص</button>' : ''}</div>
@@ -752,14 +753,22 @@ function wireQuota(form) {
   let line = $('.qline', form);
   if (!line) { line = document.createElement('div'); line.className = 'qline full'; (sel.closest('label') || sel).after(line); }
   const draw = () => {
-    const c = sel.value, q = (S.quotas || {})[c], u = (S.quotaUse || {})[c] || 0;
-    if (!c || !q) { line.innerHTML = ''; line.hidden = true; return; }
-    line.hidden = false;
-    const left = q - u, mine = (S.quotaReqs || []).filter(r => r.church === c && r.by === S.user.username).pop();
-    line.className = 'qline full ' + (left <= 0 ? 'full-q' : left <= 5 ? 'low' : '');
-    line.innerHTML = `<span>حصة ${esc(c)}: <b>${fmt(u)} من ${fmt(q)}</b> — ${left > 0 ? 'فاضل <b>' + fmt(left) + '</b>' : '<b>الحصة خلصت</b>'}</span>
-      ${mine && mine.status === 'pending' ? `<span class="small">⏳ طلبت زيادة ${fmt(mine.amount)} ومستني الأدمن</span>` : mine && mine.status === 'approved' && left > 0 ? `<span class="small" style="color:var(--ok)">✓ الأدمن زوّد ${fmt(mine.granted)}</span>` : mine && mine.status === 'rejected' ? '<span class="small" style="color:var(--bad)">الأدمن رفض آخر طلب زيادة</span>' : ''}
-      ${S.user.role === 'servant' ? '<button type="button" class="btn sm" data-qreq>اطلب زيادة</button>' : ''}`;
+    const c = sel.value, mine = (S.quotaReqs || []).filter(r => r.church === c).pop();
+    if (isAdmin()) { // الأدمن بيشوف الأرقام
+      const q = (S.quotas || {})[c], u = (S.quotaUse || {})[c] || 0;
+      if (!c || !q) { line.innerHTML = ''; line.hidden = true; return; }
+      line.hidden = false; const left = q - u;
+      line.className = 'qline full ' + (left <= 0 ? 'full-q' : left <= 5 ? 'low' : '');
+      line.innerHTML = `<span>حصة ${esc(c)}: <b>${fmt(u)} من ${fmt(q)}</b> — ${left > 0 ? 'فاضل <b>' + fmt(left) + '</b>' : '<b>الحصة خلصت</b> (انت أدمن تقدر تسجل)'}</span>`;
+      return;
+    }
+    // الخادم: من غير أرقام — بيظهر بس لو الإبراشية اتقفلت أو عنده طلب
+    const full = (S.quotaFull || []).includes(c);
+    if (!c || (!full && !(mine && mine.status === 'pending'))) { line.innerHTML = ''; line.hidden = true; return; }
+    line.hidden = false; line.className = 'qline full ' + (full ? 'full-q' : 'low');
+    line.innerHTML = `${full ? `<span><b>العدد المسموح لإبراشية ${esc(c)} خلص</b></span>` : ''}
+      ${mine && mine.status === 'pending' ? `<span class="small">⏳ طلبت زيادة ${fmt(mine.amount)} ومستني الأدمن</span>` : mine && mine.status === 'rejected' && full ? '<span class="small">الأدمن رفض آخر طلب زيادة</span>' : ''}
+      ${full ? '<button type="button" class="btn sm" data-qreq>اطلب زيادة</button>' : ''}`;
     const b = $('[data-qreq]', line); if (b) b.onclick = () => quotaReqDlg(c, draw);
   };
   sel.addEventListener('change', draw); form._quota = draw; draw();

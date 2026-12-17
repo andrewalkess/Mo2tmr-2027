@@ -259,8 +259,9 @@ function Core(A) {
     if (u && u.role === 'admin') return;
     var q = quotas()[church]; if (!q) return;
     var used = quotaUse(list)[church] || 0, left = q - used;
-    if (adding > left) err(left > 0 ? 'حصة إبراشية ' + church + ' فاضل فيها ' + left + ' بس (' + used + ' من ' + q + ') — قلّل العدد أو اطلب زيادة من الأدمن'
-                                    : 'حصة إبراشية ' + church + ' خلصت (' + used + ' من ' + q + ') — اطلب زيادة من الأدمن');
+    // الحصة بتظهر للأدمن بس — الخادم مابيشوفش أرقام
+    if (adding > left) err(left > 0 && adding > 1 ? 'العدد ده أكتر من المسموح لإبراشية ' + church + ' — قلّل العدد أو اطلب زيادة من الأدمن'
+                                                 : 'العدد المسموح لإبراشية ' + church + ' خلص — اطلب زيادة من الأدمن');
   }
   function gatherCfg() {
     var g = (A.getKV && A.getKV('gather')) || {}, one = function (x) { x = x || {}; return { place: str(x.place, 150), time: str(x.time, 100), map: /^https?:\/\//.test(String(x.map || '')) ? str(x.map, 300) : '' }; };
@@ -484,7 +485,7 @@ function Core(A) {
       if (old) { old.amount = n; old.note = str(d.note, 200); old.at = A.now(); }
       else list.push({ id: newCode().slice(0, 8), at: A.now(), by: u.username, byName: u.name, church: church, amount: n, note: str(d.note, 200), status: 'pending', granted: 0, handledBy: '', handledAt: '' });
       A.setKV('quotaReqs', list.slice(-500)); log(u.username, 'طلب زيادة حصة', '', church + ' +' + n);
-      return { quotaReqs: quotaReqs().filter(function (x) { return x.by === u.username; }).slice(-30) };
+      return { quotaReqs: quotaReqs().filter(function (x) { return x.by === u.username; }).slice(-30).map(function (x) { return { church: x.church, amount: x.amount, status: x.status, at: x.at }; }) };
     },
     quotaDecide: function (d, u) {
       needAdmin(u);
@@ -594,9 +595,10 @@ function Core(A) {
       else res.bookings = list.filter(function (b) { return b.servant === u.username; });
       if (u.role === 'admin' && A.driveUrl) { try { res.driveUrl = A.driveUrl(); } catch (e) {} }
       if (u.role === 'admin' && A.getKV) { res.gather = gatherCfg(); }
-      if (A.getKV) {
-        res.quotas = quotas(); res.quotaUse = quotaUse(list);
-        var qr = quotaReqs(); res.quotaReqs = u.role === 'admin' || u.role === 'viewer' ? qr.slice(-200) : qr.filter(function (x) { return x.by === u.username; }).slice(-30);
+      if (A.getKV && u.role === 'admin') { res.quotas = quotas(); res.quotaUse = quotaUse(list); res.quotaReqs = quotaReqs().slice(-200); }
+      else if (A.getKV && u.role === 'servant') { // الخادم: من غير أرقام — بس الإبراشيات اللي اتقفلت عنده
+        var qa = quotas(), qu = quotaUse(list); res.quotaFull = (allowedDio(u) || []).filter(function (c) { return qa[c] && (qu[c] || 0) >= qa[c]; });
+        res.quotaReqs = quotaReqs().filter(function (x) { return x.by === u.username; }).slice(-30).map(function (x) { return { church: x.church, amount: x.amount, status: x.status, at: x.at }; });
       }
       if (settings().selfReg && (u.role === 'admin' || hasLink(u))) { try { res.reqPending = reqs().filter(function (r) { return r.status === 'pending' && (u.role === 'admin' || r.servant === u.username); }).length; } catch (e) { res.reqPending = 0; } }
       return res;
