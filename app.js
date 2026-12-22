@@ -164,7 +164,7 @@ $('#logout').onclick = logout; $('#logout2').onclick = logout;
 
 async function refresh() {
   const d = await api('boot');
-  Object.assign(S, { quotaFull: d.quotaFull || [], quotas: d.quotas || {}, quotaUse: d.quotaUse || {}, quotaReqs: d.quotaReqs || [], gather: d.gather || { regions: {}, dioceses: {} }, driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
+  Object.assign(S, { gather: d.gather || { regions: {}, dioceses: {} }, driveUrl: d.driveUrl || '', reqPending: d.reqPending || 0, onlinePending: d.onlinePending || 0, user: d.user, settings: d.settings, regions: d.regions, dioceses: (d.settings && d.settings.dioceses) || {}, stats: d.stats, bookings: d.bookings, users: d.users || [] });
   $('#meName').textContent = S.user.name || S.user.username;
   $('#meRole').textContent = ROLE[S.user.role] + (S.user.region && S.user.region !== 'all' ? ' — ' + regionName(S.user.region) : '');
   $('#sBrand').textContent = $('#tBrand').textContent = S.settings.title;
@@ -189,7 +189,7 @@ function views() {
     ? [['dashboard', 'لوحة التحكم', 'dash'], ['bookings', 'الحجوزات', 'list'], ['add', 'حجز جديد', 'plus'], ['online', 'تسجيل الـ Online', 'globe']].concat(S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['checkin', 'الحضور', 'check'], ['housing', 'التسكين', 'bed'], ['servants', 'الخدام', 'users'], ['users', 'المستخدمين', 'user'], ['settings', 'الإعدادات', 'gear'], ['log', 'السجل', 'clock'], ['account', 'حسابي', 'user']])
     : [['add', 'حجز جديد', 'plus']].concat(S.user && S.user.selfLink && S.settings && S.settings.selfReg ? [['requests', 'طلبات اللينك', 'link']] : [], [['bookings', 'حجوزاتي', 'list']], S.user && S.user.checkin ? [['checkin', 'الحضور', 'check']] : [], [['account', 'حسابي', 'user']]);
 }
-function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'dashboard' && isAdmin() && qPending() ? `<em class="badge">${fmt(qPending())}</em>` : ''}${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}${k === 'requests' && S.reqPending ? `<em class="badge">${fmt(S.reqPending)}</em>` : ''}</a>`).join(''); }
+function buildNav() { $('#nav').innerHTML = views().map(([k, n, i]) => `<a href="#${k}" data-v="${k}">${ico(i)}<span>${n}</span>${k === 'online' && S.onlinePending ? `<em class="badge">${fmt(S.onlinePending)}</em>` : ''}${k === 'requests' && S.reqPending ? `<em class="badge">${fmt(S.reqPending)}</em>` : ''}</a>`).join(''); }
 function route() {
   if (!S.user) return;
   const vs = views().map(v => v[0]); let v = location.hash.slice(1);
@@ -231,7 +231,6 @@ function vDash(m) {
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="row"><span>${cap ? (cap - x.confirmed > 0 ? 'فاضي ' + fmt(cap - x.confirmed) : 'كامل العدد') : 'مؤكد'}</span><span>${x.waitlist ? fmt(x.waitlist) + ' انتظار · ' : ''}${fmt(x.paid)} ج</span></div><div class="row" style="margin-top:4px"><span>🚌 باص ${fmt(x.bus)}</span><span>من غير باص ${fmt(x.self)}</span></div></div>`;
   }).join('')}</div>
-  ${quotaCard()}
   ${(() => {
     const act = S.bookings; // كل اللي اتحصّل حتى الملغي
     const sum = (k, r) => act.filter(b => b.pay === k && (!r || b.region === r)).reduce((a, b) => a + b.paid, 0);
@@ -251,7 +250,6 @@ function vDash(m) {
     <div class="card"><h3>آخر الحجوزات</h3>${recent.length ? recent.map(b => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(b.name)}</b><div class="small mut">${regionTag(b.region)} · ${esc(userName(b.servant))}</div></div><div style="text-align:end">${pill(b.status)}<div class="small mut">${esc(b.createdAt)}</div></div></div>`).join('') : '<div class="empty">لسه مفيش حجوزات</div>'}<a href="#bookings" class="btn ghost" style="margin-top:8px">كل الحجوزات ←</a></div>
   </div>`;
   $('#rf').onclick = e => reload(e.currentTarget);
-  wireQuotaCard(m);
 }
 
 /* ---------------- bookings list ---------------- */
@@ -377,7 +375,7 @@ function editBooking(b) {
     ${b.status === 'cancelled' ? '<button class="btn" id="eRestore" type="button">استرجاع الحجز</button>' : '<button class="btn" id="eCancel" type="button" style="color:var(--bad)">إلغاء الحجز</button>'}<button class="btn bad" id="eDel" type="button">مسح نهائي</button></div></div>`,
     foot: `<button class="btn pri" id="eSave">حفظ التعديلات</button><button class="btn" id="eClose">رجوع</button>` });
   const f = $('#ef', m.el);
-  wireDiocese(f); wireQuota(f);
+  wireDiocese(f);
   wirePhone($('[name=phone]', f), $('.phint', f));
   $('[name=status]', f).onchange = e => { $('#crWrap', f).hidden = e.target.value !== 'cancelled'; };
   $$('[name=bus]', f).forEach(r => r.onchange = () => { $('[name=price]', f).value = priceOf(r.value); });
@@ -454,7 +452,7 @@ function vAdd(m) {
   if (closed) return;
   wireMode();
   const f = $('#af'), nameIn = $('[name=name]', f), phoneIn = $('[name=phone]', f);
-  wireDiocese(f); wireQuota(f);
+  wireDiocese(f);
   const drawRecent = () => {
     const mine = S.bookings.filter(b => b.servant === S.user.username).sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 8);
     $('#rl').innerHTML = mine.length ? mine.map(b => `<div class="recent"><span class="code">${esc(b.id)}</span><span><b>${esc(b.name)}</b><div class="small mut">${esc(b.church)}</div></span><span style="text-align:end">${fmt(b.paid)}<div>${payTag(b.pay)}</div></span></div>`).join('') : '<div class="empty" style="padding:20px">لسه ما سجلتش حد</div>';
@@ -478,7 +476,7 @@ function vAdd(m) {
     if (er) { $('#am').innerHTML = `<div class="msg bad">${esc(er)}</div>`; return; }
     busy($('#aSave'), async () => {
       try {
-        const r = await api('add', d); const b = r.booking; quotaBump(b.church, 1);
+        const r = await api('add', d); const b = r.booking;
         S.lastRegion = b.region;
         try { localStorage.setItem('confRegion', b.region); localStorage.setItem('confSticky', JSON.stringify({ region: b.region, church: b.church, bus: b.bus, pay: b.pay })); } catch (x) {}
         S.bookings.push(b); drawRecent();
@@ -488,7 +486,7 @@ function vAdd(m) {
         L.innerHTML = `<div class="lastok"><div class="ser"><small>السيريال</small><b>${esc(b.id)}</b></div><div><b style="font-size:18px">✓ اتسجل ${esc(b.name)}</b><div class="mut">${esc(b.church)} · ${fmt(b.paid)} ج ${busTag(b.bus)} ${payTag(b.pay)}</div>${b.status === 'waitlist' ? '<div style="color:var(--warn);font-weight:700">على قائمة الانتظار — المنطقة كاملة</div>' : ''}</div></div>`;
         nameIn.focus();
         refresh().then(drawRecent).catch(() => {});
-      } catch (x) { $('#am').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; quotaHit(x.message, d.church); }
+      } catch (x) { $('#am').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
   nameIn.focus();
@@ -518,7 +516,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
     <p class="small mut" style="margin:12px 0 0">سجّل الشباب بعد ما يدفعوا بس. كل واحد بياخد سيريال، والسيريالات بتبقى ورا بعض.</p>
   </div>`;
   const gf = $('#gf'), tb = $('#gRows');
-  wireDiocese(gf); wireQuota(gf);
+  wireDiocese(gf);
   const opt = (map, v) => `<option value="">زي الكل</option>` + Object.entries(map).map(([k, n]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${n}</option>`).join('');
   const addRow = (focus, d) => {
     d = d || {};
@@ -594,7 +592,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
       try {
         const r = await api('addGroup', { region: d.region, church: d.church, bus: d.bus, pay: d.pay, gender: d.gender, rows: rows.map(x => ({ name: x.name, phone: x.phone, gender: x.gender, bus: x.bus, pay: x.pay })) });
         try { localStorage.setItem('confSticky', JSON.stringify({ region: d.region, church: d.church, bus: d.bus, pay: d.pay, gender: d.gender })); } catch (x) {}
-        r.saved.forEach(x => { S.bookings.push(x.booking); quotaBump(x.booking.church, 1); const tr = rows[x.i].tr; setErr(tr, ''); tr.remove(); });
+        r.saved.forEach(x => { S.bookings.push(x.booking); const tr = rows[x.i].tr; setErr(tr, ''); tr.remove(); });
         r.failed.forEach(x => setErr(rows[x.i].tr, x.error));
         if (!realRows().length) addRow(false);
         renum(); calc();
@@ -607,7 +605,7 @@ function vAddGroup(m, fixed, sticky, modeTabs) {
         }
         if (r.failed.length) msg(`فيه ${r.failed.length} صف ما اتحفظش — السبب مكتوب تحت كل واحد، صلّحه واحفظ تاني.`);
         refresh().catch(() => {});
-      } catch (x) { msg(x.message); quotaHit(x.message, d.church); }
+      } catch (x) { msg(x.message); }
     });
   };
 }
@@ -696,109 +694,6 @@ function credDlg(name, user, pw) {
   $('#wa', m.el).href = 'https://wa.me/?text=' + encodeURIComponent(txt);
   $('#cX', m.el).onclick = m.close;
   $('#cp', m.el).onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); } catch (e) { toast('انسخ النص يدوي', 'bad'); } };
-}
-
-/* ---------------- حصة كل إبراشية ---------------- */
-const qPending = () => (S.quotaReqs || []).filter(r => r.status === 'pending').length;
-const quotaHit = (msg, c) => { if (/المسموح لإبراشية/.test(msg || '') && c && !isAdmin()) { if (!(S.quotaFull || []).includes(c)) (S.quotaFull = S.quotaFull || []).push(c); document.querySelectorAll('form').forEach(f => f._quota && f._quota()); } };
-const quotaBump = (c, n) => { if (S.quotaUse && isAdmin()) { S.quotaUse[c] = (S.quotaUse[c] || 0) + n; } document.querySelectorAll('form').forEach(f => f._quota && f._quota()); };
-function quotaCard() {
-  const Q = S.quotas || {}, U = S.quotaUse || {}, has = Object.keys(Q).length, pend = (S.quotaReqs || []).filter(r => r.status === 'pending');
-  if (!isAdmin()) return ''; // الحصص للأدمن بس
-  const rows = S.regions.flatMap(r => (S.dioceses[r.k] || []).filter(c => Q[c] || U[c]).map(c => ({ c, r: r.k, u: U[c] || 0, q: Q[c] || 0 })))
-    .sort((a, b) => (b.q ? b.u / b.q : 0) - (a.q ? a.u / a.q : 0) || b.u - a.u);
-  return `<div class="card" style="margin-bottom:18px" id="qCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">حصة كل إبراشية</h3>${isAdmin() ? '<button class="btn sm" id="qEdit">تعديل الحصص</button>' : ''}</div>
-    ${(() => {
-      // الحصص الموزعة مقارنةً بعدد المؤتمر (الأماكن في الإعدادات) — عشان ماتوزعش أكتر من المؤتمر
-      const caps = S.settings.caps || {}, cap = S.regions.reduce((x, r) => x + (caps[r.k] || 0), 0);
-      const dq = r => (S.dioceses[r.k] || []).reduce((x, c) => x + (Q[c] || 0), 0), tq = S.regions.reduce((x, r) => x + dq(r), 0);
-      const booked = Object.values(U).reduce((x, n) => x + n, 0), left = cap - tq, pct = cap ? Math.min(100, tq / cap * 100) : 0;
-      if (!cap) return `<div class="qtot"><div class="small">حدد <b>عدد الأماكن</b> لكل منطقة من <a href="#settings">الإعدادات</a> عشان تشوف فاضل كام تتوزع حصص. موزّع دلوقتي ${fmt(tq)}.</div></div>`;
-      return `<div class="qtot"><div class="qtn"><div><small>عدد المؤتمر</small><b>${fmt(cap)}</b></div><div><small>اتوزع حصص</small><b style="color:var(--pri)">${fmt(tq)}</b></div>
-          <div><small>${left >= 0 ? 'فاضل تتوزع' : 'موزّع زيادة عن المؤتمر'}</small><b style="color:${left > 0 ? 'var(--ok)' : left === 0 ? 'inherit' : 'var(--bad)'}">${fmt(Math.abs(left))}</b></div><div><small>اتحجز فعلاً</small><b>${fmt(booked)}</b></div></div>
-        <div class="bar big"><i style="width:${pct}%;background:${tq > cap ? 'var(--bad)' : pct > 90 ? 'var(--warn)' : 'var(--pri)'}"></i></div>
-        ${left < 0 ? `<div class="msg bad" style="margin:0">⚠️ الحصص اللي وزعتها (${fmt(tq)}) أكتر من عدد المؤتمر (${fmt(cap)}) بـ ${fmt(-left)} — قلّل حصص أو زوّد الأماكن.</div>` : ''}
-        <div class="qregs">${S.regions.map(r => { const c = caps[r.k] || 0, q = dq(r); return `<span class="${c && q > c ? 'over' : ''}">${esc(r.n)}: موزّع <b>${fmt(q)}</b>${c ? ` من ${fmt(c)} — ${q > c ? 'زيادة ' + fmt(q - c) : 'فاضل ' + fmt(c - q)}` : ''}</span>`; }).join('')}</div></div>`;
-    })()}
-    ${isAdmin() && pend.length ? `<div class="qreqs">${pend.map(r => `<div class="qreq" data-id="${esc(r.id)}"><div><b>${esc(r.byName || userName(r.by))}</b> عايز يزوّد <b>${esc(r.church)}</b> <b style="color:var(--pri)">${fmt(r.amount)} شاب</b><div class="small mut">دلوقتي ${fmt(U[r.church] || 0)}${Q[r.church] ? ' من ' + fmt(Q[r.church]) : ''}${(() => { const caps = S.settings.caps || {}, cap = S.regions.reduce((x, k) => x + (caps[k.k] || 0), 0), tq = Object.values(Q).reduce((x, n) => x + n, 0); return cap ? ` · فاضل تتوزع ${fmt(cap - tq)}` : ''; })()} · ${esc(r.at)}${r.note ? ' · «' + esc(r.note) + '»' : ''}</div></div>
-      <div style="display:flex;gap:6px;align-items:center"><input type="number" min="1" value="${esc(r.amount)}" class="qamt" style="width:80px"><button class="btn sm pri" data-ok>وافق</button><button class="btn sm" data-no style="color:var(--bad)">رفض</button></div></div>`).join('')}</div>` : ''}
-    ${!has ? '<p class="small mut" style="margin:10px 0 0">مفيش حصص — الخدام يقدروا يسجلوا أي عدد. دوس «تعديل الحصص» عشان تحدد أقصى عدد لكل إبراشية.</p>'
-      : `<div class="qgrid">${rows.map(x => { const full = x.q && x.u >= x.q, pct = x.q ? Math.min(100, x.u / x.q * 100) : 0;
-        return `<div class="qrow ${full ? 'full' : ''}"><span>${esc(x.c)}</span><span class="qn">${fmt(x.u)}${x.q ? ' من ' + fmt(x.q) : ' <small class="mut">من غير حصة</small>'}</span><div class="bar"><i style="width:${pct}%;background:${full ? 'var(--bad)' : pct > 85 ? 'var(--warn)' : 'var(--ok)'}"></i></div></div>`; }).join('')}</div>`}
-  </div>`;
-}
-function wireQuotaCard(m) {
-  const c = $('#qCard', m); if (!c) return;
-  $('#qEdit', c) && ($('#qEdit', c).onclick = () => quotaDlg(() => route()));
-  $$('.qreq', c).forEach(el => {
-    const go = approve => e => busy(e.currentTarget, async () => {
-      try { const r = await api('quotaDecide', { id: el.dataset.id, approve, amount: $('.qamt', el).value }); Object.assign(S, { quotas: r.quotas, quotaUse: r.quotaUse, quotaReqs: r.quotaReqs }); toast(approve ? 'اتزودت الحصة' : 'اترفض الطلب'); buildNav(); route(); } catch (x) { toast(x.message, 'bad'); }
-    });
-    $('[data-ok]', el).onclick = go(true); $('[data-no]', el).onclick = go(false);
-  });
-}
-function quotaDlg(done) {
-  const Q = Object.assign({}, S.quotas || {}), U = S.quotaUse || {};
-  const md = modal({ title: 'حصة كل إبراشية', body: `<p class="small mut" style="margin-top:0">أقصى عدد شباب يتحجز من كل إبراشية (من كل الخدام مع بعض). سيبها فاضية = من غير حد. انت كأدمن تقدر تسجل فوق الحصة.</p>
-    <div class="qlive" id="qLive"></div>
-    <div style="display:flex;gap:8px;align-items:end;margin-bottom:12px"><label class="f" style="flex:1">نفس العدد لكل الإبراشيات<input type="number" min="0" id="qAll" placeholder="مثلاً 40"></label><button class="btn" type="button" id="qAllGo">طبّق</button></div>
-    ${S.regions.map(r => `<fieldset class="ldb"><legend><b>${esc(r.n)}</b></legend><div class="qedit">${(S.dioceses[r.k] || []).map(c => `<label><span>${esc(c)}<small class="mut"> · محجوز ${fmt(U[c] || 0)}</small></span><input type="number" min="0" data-c="${esc(c)}" value="${Q[c] || ''}" placeholder="—"></label>`).join('')}</div></fieldset>`).join('')}`,
-    foot: '<button class="btn pri" id="qS">حفظ</button><button class="btn" id="qX">رجوع</button>' });
-  $('#qX', md.el).onclick = md.close;
-  const caps = S.settings.caps || {}, cap = S.regions.reduce((x, r) => x + (caps[r.k] || 0), 0);
-  const live = () => {
-    const sum = k => $$('[data-c]', md.el).filter(i => !k || (S.dioceses[k] || []).includes(i.dataset.c)).reduce((x, i) => x + (Math.round(Number(i.value) || 0)), 0);
-    const tq = sum(), left = cap - tq;
-    $('#qLive', md.el).innerHTML = cap ? `<b>موزّع ${fmt(tq)} من ${fmt(cap)}</b> — ${left >= 0 ? `فاضل <b style="color:var(--ok)">${fmt(left)}</b>` : `<b style="color:var(--bad)">زيادة ${fmt(-left)} عن عدد المؤتمر</b>`}
-      <div class="small">${S.regions.map(r => { const c = caps[r.k] || 0, q = sum(r.k); return `${esc(r.n)}: ${fmt(q)}${c ? ' من ' + fmt(c) : ''}${c && q > c ? ' <b style="color:var(--bad)">(زيادة ' + fmt(q - c) + ')</b>' : ''}`; }).join(' · ')}</div>`
-      : `موزّع ${fmt(tq)} — <span class="small">حدد عدد الأماكن من الإعدادات عشان تقارن</span>`;
-    $('#qLive', md.el).classList.toggle('over', cap && tq > cap);
-    return { tq, left };
-  };
-  md.el.addEventListener('input', e => { if (e.target.matches('[data-c]')) live(); });
-  live();
-  $('#qAllGo', md.el).onclick = () => { const v = $('#qAll', md.el).value; $$('[data-c]', md.el).forEach(i => { i.value = v; }); live(); };
-  $('#qS', md.el).onclick = async e => {
-    const L = live(); if (cap && L.left < 0 && await ask('الحصص أكتر من المؤتمر', `انت موزّع ${fmt(L.tq)} وعدد المؤتمر ${fmt(cap)} (زيادة ${fmt(-L.left)}). تحفظ برضه؟`, 'احفظ برضه', 'bad') == null) return;
-    const out = {}; let low = [];
-    $$('[data-c]', md.el).forEach(i => { const n = Math.round(Number(i.value) || 0); if (n > 0) { out[i.dataset.c] = n; if ((U[i.dataset.c] || 0) > n) low.push(i.dataset.c); } });
-    busy(e.currentTarget, async () => { try { const r = await api('quotaSave', { quotas: out }); S.quotas = r.quotas; S.quotaUse = r.quotaUse; md.close(); toast(low.length ? `اتحفظ — ${low.length} إبراشية محجوز فيها أكتر من حصتها (مش هيتلغي حد، بس مش هيتسجل فيها تاني)` : 'اتحفظ'); done && done(); } catch (x) { toast(x.message, 'bad'); } });
-  };
-}
-// سطر الحصة تحت اختيار الإبراشية في فورم الحجز
-function wireQuota(form) {
-  const sel = $('[name=church]', form); if (!sel) return;
-  let line = $('.qline', form);
-  if (!line) { line = document.createElement('div'); line.className = 'qline full'; (sel.closest('label') || sel).after(line); }
-  const draw = () => {
-    const c = sel.value, mine = (S.quotaReqs || []).filter(r => r.church === c).pop();
-    if (isAdmin()) { // الأدمن بيشوف الأرقام
-      const q = (S.quotas || {})[c], u = (S.quotaUse || {})[c] || 0;
-      if (!c || !q) { line.innerHTML = ''; line.hidden = true; return; }
-      line.hidden = false; const left = q - u;
-      line.className = 'qline full ' + (left <= 0 ? 'full-q' : left <= 5 ? 'low' : '');
-      line.innerHTML = `<span>حصة ${esc(c)}: <b>${fmt(u)} من ${fmt(q)}</b> — ${left > 0 ? 'فاضل <b>' + fmt(left) + '</b>' : '<b>الحصة خلصت</b> (انت أدمن تقدر تسجل)'}</span>`;
-      return;
-    }
-    // الخادم: من غير أرقام — بيظهر بس لو الإبراشية اتقفلت أو عنده طلب
-    const full = (S.quotaFull || []).includes(c);
-    if (!c || (!full && !(mine && mine.status === 'pending'))) { line.innerHTML = ''; line.hidden = true; return; }
-    line.hidden = false; line.className = 'qline full ' + (full ? 'full-q' : 'low');
-    line.innerHTML = `${full ? `<span><b>العدد المسموح لإبراشية ${esc(c)} خلص</b></span>` : ''}
-      ${mine && mine.status === 'pending' ? `<span class="small">⏳ طلبت زيادة ${fmt(mine.amount)} ومستني الأدمن</span>` : mine && mine.status === 'rejected' && full ? '<span class="small">الأدمن رفض آخر طلب زيادة</span>' : ''}
-      ${full ? '<button type="button" class="btn sm" data-qreq>اطلب زيادة</button>' : ''}`;
-    const b = $('[data-qreq]', line); if (b) b.onclick = () => quotaReqDlg(c, draw);
-  };
-  sel.addEventListener('change', draw); form._quota = draw; draw();
-}
-function quotaReqDlg(church, done) {
-  const md = modal({ title: 'اطلب زيادة حصة ' + church, size: 'sm', body: `<form id="qrf" class="grid" novalidate>
-    <label class="f full">محتاج كام زيادة؟<input name="amount" type="number" min="1" inputmode="numeric" value="5"></label>
-    <label class="f full">ملاحظة للأدمن <small>اختياري</small><input name="note" placeholder="مثلاً: فيه 6 شباب دفعوا ومستنيين"></label><div class="full" id="qrm"></div></form>`,
-    foot: '<button class="btn pri" id="qrS">ابعت الطلب</button><button class="btn" id="qrX">رجوع</button>' });
-  $('#qrX', md.el).onclick = md.close;
-  $('#qrS', md.el).onclick = e => { const d = formData($('#qrf', md.el)); busy(e.currentTarget, async () => {
-    try { const r = await api('quotaRequest', { church, amount: d.amount, note: d.note }); S.quotaReqs = r.quotaReqs; md.close(); toast('الطلب وصل للأدمن'); done && done(); } catch (x) { $('#qrm', md.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; } }); };
 }
 
 /* ---------------- أماكن التجمع (للي حاجزين باص) ---------------- */

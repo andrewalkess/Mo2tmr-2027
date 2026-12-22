@@ -313,23 +313,5 @@ input.bad{border-color:var(--bad)!important}input.good{border-color:var(--ok)!im
 .gather .btn{justify-self:start;margin-top:6px}
 .g3{grid-template-columns:1.2fr 1fr 1fr}@media(max-width:700px){.g3{grid-template-columns:1fr}}
 
-/* حصص الإبراشيات */
-.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 18px;margin-top:12px}
-.qrow{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:14px}.qrow .bar{grid-column:1/-1;height:6px;border-radius:9px;background:var(--soft);overflow:hidden}.qrow .bar i{display:block;height:100%}
-.qrow .qn{font-weight:700}.qrow.full .qn{color:var(--bad)}
-.qreqs{display:grid;gap:8px;margin-top:12px}
-.qreq{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--pri) 7%,var(--card));border:1px solid color-mix(in srgb,var(--pri) 25%,transparent)}
-.qedit{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 14px}
-.qedit label{display:flex;justify-content:space-between;align-items:center;gap:8px}.qedit input{width:90px}
-.qline{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--soft);font-size:14px}
-.qline.low{background:color-mix(in srgb,var(--warn) 14%,var(--card))}
-.qline.full-q{background:color-mix(in srgb,var(--bad) 10%,var(--card));color:var(--bad)}
-.qline .btn{margin-inline-start:auto}
 
-.qtot{margin-top:12px;padding:14px;border-radius:14px;background:var(--soft);display:grid;gap:8px}
-.qtn{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.qtn small{display:block;color:var(--mut);font-size:13px}.qtn b{font-size:26px;font-weight:800}
-@media(max-width:640px){.qtn{grid-template-columns:repeat(2,1fr)}}
-.bar.big{height:12px;border-radius:99px;background:var(--card);overflow:hidden}.bar.big i{display:block;height:100%}
 
-.qregs{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mut)}.qregs b{color:var(--ink)}.qregs .over,.qregs .over b{color:var(--bad)}
-.qlive{padding:10px 12px;border-radius:12px;background:var(--soft);margin-bottom:12px;display:grid;gap:4px}.qlive.over{background:color-mix(in srgb,var(--bad) 10%,var(--card))}
