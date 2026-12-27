@@ -3,7 +3,7 @@
    (بيشتغل لوحده لو API_URL في config.js فاضي)
    ============================================================ */
 var Demo = (function () {
-  var KEY = 'confDemo_v19';
+  var KEY = 'confDemo_v20';
   var db, FILES = {};
   try { FILES = JSON.parse(sessionStorage.getItem('confDemoFiles')) || {}; } catch (e) {}
   function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!db) seed(); }
@@ -66,8 +66,9 @@ var Demo = (function () {
     db.form = [['TLT-0001', 'كيرلس مجدي فهيم جرجس', '01011112222', '30301010101234', 'ذكر', 21, 'القاهرة', 'عين شمس', 'هندسة', 'مارمرقس مصر الجديدة', 'أبونا بيشوي', '01000000001', 'بالباص (1250 جنيه)', 1250, 'مقبول مبدئياً', ''],
       ['TLT-0002', 'ماريا عادل نصيف حنا', '01222223333', '30402020201234', 'أنثى', 20, 'الإسكندرية', 'الإسكندرية', 'تجارة', 'العذراء محرم بك', 'أبونا مرقس', '01000000002', 'من غير باص (950 جنيه)', 950, 'مقبول مبدئياً', ''],
       ['TLT-0003', 'أندرو رامي سمير لبيب', '01133334444', '30205210101234', 'ذكر', 22, 'الجيزة', 'القاهرة', 'طب', 'مارجرجس الهرم', 'أبونا يوسف', '01000000003', 'بالباص (1250 جنيه)', 1250, 'قائمة انتظار', 'رقم 1 في الانتظار'],
+      ['TLT-0005', 'مارك نبيل عزيز', '01055556666', '30401011801234', 'ذكر', 20, 'البحيرة', 'دمنهور', 'زراعة', 'مارجرجس دمنهور', 'أبونا متى', '01000000005', 'بالباص (1250 جنيه)', 1250, 'مقبول مبدئياً', '', 'بحيره (دمنهور - المحموديه - شبراخيت - الرحمانيه)'],
       ['TLT-0004', 'بيتر سامي', '01144445555', '30306301234567', 'ذكر', 26, 'القاهرة', 'حلوان', 'آداب', 'العذراء حلوان', 'أبونا داود', '01000000004', 'من غير باص (950 جنيه)', 950, 'مرفوض', 'السن 26 سنة']]
-      .map(function (x) { return { code: x[0], ts: now(), name: x[1], phone: x[2], nid: x[3], gender: x[4], birth: '', age: x[5], gov: x[6], university: x[7], faculty: x[8], church: x[9], father: x[10], fatherPhone: x[11], facebook: 'https://facebook.com/', idCard: 'https://drive.google.com/', uniCard: '', transport: x[12], fee: x[13], status: x[14], reason: x[15], contacted: false, paidFlag: false, paidAmount: '', notes: '' }; });
+      .map(function (x) { return { code: x[0], ts: now(), name: x[1], phone: x[2], nid: x[3], gender: x[4], birth: '', age: x[5], gov: x[6], university: x[7], faculty: x[8], church: x[9], father: x[10], fatherPhone: x[11], facebook: 'https://facebook.com/', idCard: 'https://drive.google.com/', uniCard: '', transport: x[12], fee: x[13], status: x[14], reason: x[15], diocese: x[16] || '', contacted: false, paidFlag: false, paidAmount: '', notes: '' }; });
     db.requests = [['r1', 'يوسف عادل نصيف', '01277778888', 'bus', 'bank'], ['r2', 'مارينا سمير', '01566667777', 'self', 'orange']].map(function (x) { return { id: x[0], at: now(), servant: 'mina', name: x[1], phone: x[2], church: 'القاهرة', region: 'cairo', bus: x[3], pay: x[4], gender: x[0] === 'r1' ? 'm' : 'f', status: 'pending', bookingId: '', handledAt: '', handledBy: '', note: '' }; });
     db.log.push({ at: now(), user: 'admin', action: 'بداية وضع التجربة', target: '', details: 'بيانات تجريبية' });
     save();

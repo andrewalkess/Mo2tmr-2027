@@ -1222,6 +1222,7 @@ function vOnline(m) {
         <div style="text-align:end"><span class="pill ${FST[o.status] || 'off'}">${esc(o.status || '—')}</span>${o.confirmed ? `<div class="small" style="color:var(--ok);font-weight:700;margin-top:4px">سيريال ${esc(o.bookingId)}</div>` : ''}</div></div>
       <div class="ongrid">
         <div><span>الجامعة</span>${esc(o.university)} ${o.faculty ? '— ' + esc(o.faculty) : ''}</div>
+        ${o.diocese ? `<div><span>الإبراشية</span>${esc(o.diocese)}</div>` : ''}
         <div><span>الكنيسة</span>${esc(o.church)}</div>
         <div><span>أب الاعتراف</span>${esc(o.father)} <span dir="ltr">${esc(o.fatherPhone)}</span></div>
         <div><span>المواصلات</span>${busTag(o.bus)} ${o.fee ? fmt(o.fee) + ' ج' : ''}</div>
@@ -1267,10 +1268,10 @@ function vOnline(m) {
 function confirmOnline(o, done) {
   const reg = o.region || '';
   const md = modal({ title: 'تأكيد حجز ' + o.name,
-    body: `<div class="meta" style="color:var(--ink)"><span>${esc(o.code)}</span><span dir="ltr">${esc(o.phone)}</span><span>${esc(o.gov)}</span><span>الكنيسة: ${esc(o.church)}</span></div>
+    body: `<div class="meta" style="color:var(--ink)"><span>${esc(o.code)}</span><span dir="ltr">${esc(o.phone)}</span><span>${esc(o.gov)}</span><span>الكنيسة: ${esc(o.church)}</span>${o.diocese ? `<span>الإبراشية: ${esc(o.diocese)}</span>` : ''}</div>
     <form id="cf" class="grid" novalidate>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المنطقة</div><div class="chips">${S.regions.map(r => `<label style="--c:${RC[r.k]}"><input type="radio" name="region" value="${r.k}" ${reg === r.k ? 'checked' : ''}><span class="dot"></span>${r.n}</label>`).join('')}</div></div>
-      <label class="f full">الإبراشية<select name="church" required data-cur="${reg === 'cairo' ? 'القاهرة' : reg === 'bahary' ? 'الاسكندرية' : ''}"></select></label>
+      <label class="f full">الإبراشية<select name="church" required data-cur="${esc(o.diocese || '')}"></select></label>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${o.bus === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}">${n}</label>`).join('')}</div></div>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">النوع</div>${genChips(/أنث|انث/.test(o.gender || '') ? 'f' : /ذكر/.test(o.gender || '') ? 'm' : '')}</div>

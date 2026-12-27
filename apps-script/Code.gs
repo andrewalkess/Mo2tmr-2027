@@ -13,7 +13,9 @@ var DIOCESES = {
   cairo: ['القاهرة', 'اللجنة'],
   bahary: ['الاسكندرية', 'برج العرب و العامريه', 'بحيره حوش عيسى', 'المنوفية', 'شبين القناطر', 'بنها و قويسنا', 'الزقازيق',
            'الشرقية و العاشر', 'ميت غمر', 'المنصورة', 'المحلة الكبرى', 'كفر الشيخ', 'دمياط و البرارى و بلقاس', 'بورسعيد',
-           'الاسماعيلية', 'السويس', 'جنوب سينا', 'البحر الاحمر'],
+           'الاسماعيلية', 'السويس', 'جنوب سينا', 'البحر الاحمر',
+           'بحيره (كفر الدوار - ابو حمص - ادكو - رشيد)', 'بحيره صحراوي (السادات - وادي النطرون - ابو المطامير - بدر)',
+           'بحيره (دمنهور - المحموديه - شبراخيت - الرحمانيه)', 'بحيره (كوم حماده - ايتاي البارود - الدلنجات - حوش عيسى)'],
   qebly: ['الفيوم', 'بنى مزار', 'سمالوط', 'شرق المنيا', 'ملوي', 'ديروط', 'القوصية', 'منفلوط', 'اسيوط', 'ابنوب', 'ابوتيج',
           'طما', 'طهطا', 'سوهاج و المنشاه و المراغة', 'جرجا', 'البلينا', 'نجع حمادى', 'دشنا', 'قنا', 'نقاده', 'الاقصر',
           'اسوان']
@@ -39,6 +41,8 @@ var REQ_COLS = ['id','at','servant','name','phone','church','region','bus','pay'
 var HOUSING_COLS = ['id','name','church','building','room','at','by'];
 // المباني الجاهزة (من ملف التسكين) — بتظهر لحد ما الأدمن يحفظ مباني تانية
 var HOUSING_PRESET = [{"id":"adra1","name":"العذراء — الدور الأول","kind":"","rooms":[{"no":"101","beds":6},{"no":"102","beds":6},{"no":"103","beds":6},{"no":"104","beds":6},{"no":"105","beds":6},{"no":"106","beds":6}]},{"id":"adra2","name":"العذراء — الدور الثاني","kind":"","rooms":[{"no":"200","beds":6},{"no":"201","beds":6},{"no":"202","beds":8},{"no":"203","beds":8},{"no":"204","beds":10},{"no":"205","beds":10},{"no":"206","beds":14}]},{"id":"adra3","name":"العذراء — الدور الثالث","kind":"","rooms":[{"no":"300","beds":6},{"no":"301","beds":6},{"no":"302","beds":4},{"no":"303","beds":4},{"no":"304","beds":6},{"no":"305","beds":6},{"no":"306","beds":8},{"no":"307","beds":8},{"no":"308","beds":8},{"no":"309","beds":8},{"no":"310","beds":6},{"no":"311","beds":10},{"no":"312","beds":6},{"no":"313","beds":8},{"no":"314","beds":8},{"no":"315","beds":4},{"no":"316","beds":8},{"no":"317","beds":8},{"no":"318","beds":14},{"no":"319","beds":14},{"no":"320","beds":6},{"no":"321","beds":4},{"no":"322","beds":4},{"no":"323","beds":8},{"no":"324","beds":8}]},{"id":"adra4","name":"العذراء — الدور الرابع","kind":"","rooms":[{"no":"400","beds":6},{"no":"401","beds":6},{"no":"402","beds":4},{"no":"403","beds":4},{"no":"404","beds":6},{"no":"405","beds":6},{"no":"406","beds":8},{"no":"407","beds":8},{"no":"408","beds":8},{"no":"409","beds":8},{"no":"410","beds":6},{"no":"411","beds":10},{"no":"412","beds":6},{"no":"413","beds":8},{"no":"414","beds":8},{"no":"415","beds":4},{"no":"416","beds":8},{"no":"417","beds":8},{"no":"418","beds":14},{"no":"419","beds":14},{"no":"420","beds":6},{"no":"421","beds":4},{"no":"422","beds":4},{"no":"423","beds":8},{"no":"424","beds":8}]},{"id":"anba","name":"الأنبا أنطونيوس","kind":"","rooms":[{"no":"1","beds":6},{"no":"2","beds":6},{"no":"3","beds":6},{"no":"4","beds":6},{"no":"5","beds":6},{"no":"6","beds":8},{"no":"7","beds":6},{"no":"8","beds":6},{"no":"9","beds":6},{"no":"10","beds":6},{"no":"11","beds":6},{"no":"12","beds":6},{"no":"13","beds":8},{"no":"14","beds":6}]},{"id":"khodam","name":"شقة الخدام","kind":"s","rooms":[{"no":"1","beds":3},{"no":"2","beds":3},{"no":"3","beds":2},{"no":"4","beds":3},{"no":"5","beds":3}]}];
+// إبراشيات اتضافت بعد ما السيستم اشتغل (بتتضاف للإعدادات المحفوظة مرة واحدة لما تشغّل setup) — وكلها في لينك الـ Online
+var ADDED_DIOCESES = { bahary: ['بحيره (كفر الدوار - ابو حمص - ادكو - رشيد)', 'بحيره صحراوي (السادات - وادي النطرون - ابو المطامير - بدر)', 'بحيره (دمنهور - المحموديه - شبراخيت - الرحمانيه)', 'بحيره (كوم حماده - ايتاي البارود - الدلنجات - حوش عيسى)', 'شبين القناطر'] };
 var REQ_STATUS = { pending: 'مستني التأكيد', confirmed: 'اتأكد', rejected: 'اترفض' };
 var LOG_COLS  = ['at','user','action','target','details'];
 // تسجيل الـ Online (الشباب بيسجلوا بنفسهم → الأدمن بيأكد بعد الدفع)
@@ -212,7 +216,9 @@ function Core(A) {
       r.confirmed = !!c;
       r.alreadyBooked = other ? { id: other.id, servant: other.servant } : null;
       r.bus = /باص/.test(r.transport) && !/غير/.test(r.transport) ? 'bus' : 'self';
-      r.region = /الإسكندرية|الاسكندرية/.test(r.gov) ? 'bahary' : /القاهرة|الجيزة/.test(r.gov) ? 'cairo' : '';
+      r.diocese = String(r.diocese || '').trim(); var dr = r.diocese ? dioRegion(r.diocese) : '';
+      r.region = dr || (/الإسكندرية|الاسكندرية|البحيرة|القليوبية|المنوفية/.test(r.gov) ? 'bahary' : /القاهرة|الجيزة/.test(r.gov) ? 'cairo' : '');
+      if (!dr) r.diocese = r.region === 'cairo' ? 'القاهرة' : /الإسكندرية|الاسكندرية/.test(r.gov) ? 'الاسكندرية' : '';
       r.waiting = !c && (r.status === FORM_STATUS.ACCEPTED || r.status === FORM_STATUS.WAITLIST);
       return r;
     });
@@ -1089,7 +1095,7 @@ var FORM_MAP = { code: 'كود الحجز', ts: 'وقت التسجيل', name: '
   birth: 'تاريخ الميلاد', age: 'السن', gov: 'محافظة البطاقة', university: 'الجامعة', faculty: 'الكلية', church: 'الكنيسة',
   father: 'أب الاعتراف', fatherPhone: 'تليفون أب الاعتراف', facebook: 'فيسبوك', idCard: 'البطاقة', uniCard: 'الكارنيه',
   transport: 'المواصلات', fee: 'المبلغ المطلوب', status: 'الحالة', reason: 'السبب / ملاحظات النظام', contacted: 'اتواصلنا؟',
-  paidFlag: 'دفع؟', paidAmount: 'المبلغ المدفوع', notes: 'ملاحظات اللجنة' };
+  paidFlag: 'دفع؟', paidAmount: 'المبلغ المدفوع', notes: 'ملاحظات اللجنة', diocese: 'الإبراشية' };
 var FORM_LINKS = { facebook: 1, idCard: 1, uniCard: 1 };
 
 function formSheet_(url) {
@@ -1288,6 +1294,16 @@ function setup() {
   try { var cf = ss.getSheetByName('Confirmed'); if (String(cf.getRange(1, 17).getValue()).indexOf('الحضور') === 0) cf.getRange(1, 17, 1, 2).clearContent(); } catch (e) {}
   var s = GS.getSettings();
   if (!s || !s.title) GS.setSettings(DEFAULT_SETTINGS);
+  // إبراشيات جديدة (ADDED_DIOCESES) تتضاف للإعدادات المحفوظة لو مش موجودة — مرة واحدة بس، عشان لو مسحتها بعدين ماترجعش
+  try {
+    var p = PropertiesService.getScriptProperties(), done = JSON.parse(p.getProperty('dioAdded') || '[]'), st = GS.getSettings(), ch = false;
+    Object.keys(ADDED_DIOCESES).forEach(function (rk) { ADDED_DIOCESES[rk].forEach(function (c) {
+      if (done.indexOf(c) >= 0) return; done.push(c);
+      var all = []; Object.keys(st.dioceses || {}).forEach(function (k) { all = all.concat(st.dioceses[k] || []); });
+      if (all.indexOf(c) < 0) { st.dioceses = st.dioceses || {}; (st.dioceses[rk] = st.dioceses[rk] || []).push(c); ch = true; }
+    }); });
+    if (ch) GS.setSettings(st); p.setProperty('dioAdded', JSON.stringify(done));
+  } catch (e) {}
   var created = Core(GS).ensureAdmin(ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME);
   // اسم الأدمن الظاهر
   GS.all('users').forEach(function (u) {

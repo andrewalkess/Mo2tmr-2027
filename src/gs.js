@@ -270,7 +270,7 @@ var FORM_MAP = { code: 'كود الحجز', ts: 'وقت التسجيل', name: '
   birth: 'تاريخ الميلاد', age: 'السن', gov: 'محافظة البطاقة', university: 'الجامعة', faculty: 'الكلية', church: 'الكنيسة',
   father: 'أب الاعتراف', fatherPhone: 'تليفون أب الاعتراف', facebook: 'فيسبوك', idCard: 'البطاقة', uniCard: 'الكارنيه',
   transport: 'المواصلات', fee: 'المبلغ المطلوب', status: 'الحالة', reason: 'السبب / ملاحظات النظام', contacted: 'اتواصلنا؟',
-  paidFlag: 'دفع؟', paidAmount: 'المبلغ المدفوع', notes: 'ملاحظات اللجنة' };
+  paidFlag: 'دفع؟', paidAmount: 'المبلغ المدفوع', notes: 'ملاحظات اللجنة', diocese: 'الإبراشية' };
 var FORM_LINKS = { facebook: 1, idCard: 1, uniCard: 1 };
 
 function formSheet_(url) {
@@ -469,6 +469,16 @@ function setup() {
   try { var cf = ss.getSheetByName('Confirmed'); if (String(cf.getRange(1, 17).getValue()).indexOf('الحضور') === 0) cf.getRange(1, 17, 1, 2).clearContent(); } catch (e) {}
   var s = GS.getSettings();
   if (!s || !s.title) GS.setSettings(DEFAULT_SETTINGS);
+  // إبراشيات جديدة (ADDED_DIOCESES) تتضاف للإعدادات المحفوظة لو مش موجودة — مرة واحدة بس، عشان لو مسحتها بعدين ماترجعش
+  try {
+    var p = PropertiesService.getScriptProperties(), done = JSON.parse(p.getProperty('dioAdded') || '[]'), st = GS.getSettings(), ch = false;
+    Object.keys(ADDED_DIOCESES).forEach(function (rk) { ADDED_DIOCESES[rk].forEach(function (c) {
+      if (done.indexOf(c) >= 0) return; done.push(c);
+      var all = []; Object.keys(st.dioceses || {}).forEach(function (k) { all = all.concat(st.dioceses[k] || []); });
+      if (all.indexOf(c) < 0) { st.dioceses = st.dioceses || {}; (st.dioceses[rk] = st.dioceses[rk] || []).push(c); ch = true; }
+    }); });
+    if (ch) GS.setSettings(st); p.setProperty('dioAdded', JSON.stringify(done));
+  } catch (e) {}
   var created = Core(GS).ensureAdmin(ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME);
   // اسم الأدمن الظاهر
   GS.all('users').forEach(function (u) {
