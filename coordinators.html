@@ -27,7 +27,9 @@ body{margin:0;font-family:Cairo,system-ui,sans-serif;color:var(--ink);background
 .field{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:0 16px;box-shadow:0 8px 24px -16px rgba(122,29,29,.4);transition:border-color .15s}
 .field:focus-within{border-color:var(--gold)}
 .field svg{flex:none;color:var(--red)}
-.field input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:18px;font-weight:600;padding:15px 0;color:var(--ink)}
+.field select{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:18px;font-weight:700;padding:15px 0;color:var(--ink);appearance:none;-webkit-appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237a1d1d' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:left 2px center;padding-left:24px}
+.field select:invalid,.field select.ph{color:#b9a596;font-weight:600}
+.hint{text-align:center;padding:22px 16px;color:var(--mut);background:var(--card);border:1.5px dashed var(--line);border-radius:18px}
 .field input::placeholder{color:#b9a596;font-weight:500}
 .field .x{border:0;background:none;font-size:22px;color:var(--mut);cursor:pointer;padding:4px;display:none}
 .count{font-size:13px;color:var(--mut);margin:8px 4px 0}
@@ -45,7 +47,7 @@ body{margin:0;font-family:Cairo,system-ui,sans-serif;color:var(--ink);background
 @media(max-width:520px){.c{grid-template-columns:1fr}.acts{justify-content:stretch}.btn{flex:1;justify-content:center}}
 .empty{text-align:center;padding:26px 16px;background:var(--card);border:1.5px dashed var(--line);border-radius:18px;color:var(--mut)}
 .empty b{color:var(--ink)}
-.info{margin-top:26px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.info{margin-top:26px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .info div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center;font-size:14px}
 .info small{display:block;color:var(--mut);font-size:12px;margin-bottom:2px}
 @media(max-width:520px){.info{grid-template-columns:1fr}}
@@ -59,6 +61,10 @@ body{margin:0;font-family:Cairo,system-ui,sans-serif;color:var(--ink);background
 @media(max-width:520px){.onl .btn{flex:1;justify-content:center}}
 .onall{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0 0;padding:12px 14px;border-radius:16px;background:linear-gradient(90deg,#fff3dc,#fffaf2);border:1px solid var(--gold2)}
 .onall b{color:var(--red)}
+.contact{margin-top:22px;text-align:center;background:linear-gradient(160deg,var(--red),#5a1414);color:#fff;border-radius:22px;padding:18px 16px 16px}
+.contact h2{margin:0;font-size:22px}.contact p{margin:4px 0 12px;opacity:.85;font-size:14px}
+.cbtns{display:grid;gap:10px}.cb{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;background:rgba(255,255,255,.08);border-radius:14px;padding:10px}
+.cb span{font-weight:800;font-size:18px;letter-spacing:.5px;unicode-bidi:isolate;min-width:140px}.contact .btn.tel{background:#fff}
 mark{background:var(--gold2);color:inherit;border-radius:4px;padding:0 2px}
 </style>
 </head>
@@ -73,9 +79,8 @@ mark{background:var(--gold2);color:inherit;border-radius:4px;padding:0 2px}
   <div class="onall"><div><b>القاهرة والجيزة والإسكندرية والبحيرة وشبين القناطر</b><br><small style="color:var(--mut)">الإبراشيات دي بتحجز من لينك الأونلاين</small></div><a class="btn go" id="onTop" target="_blank" rel="noopener">احجز أونلاين</a></div>
   <div class="searchbox">
     <label class="field">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <input id="q" type="text" placeholder="اكتب اسم إبراشيتك… مثلاً المنيا" autocomplete="off" enterkeyhint="search">
-      <button class="x" id="clr" type="button" aria-label="امسح">×</button>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <select id="q" aria-label="اختار إبراشيتك"><option value="">اختار إبراشيتك…</option></select>
     </label>
     <div class="count" id="count"></div>
   </div>
@@ -85,9 +90,12 @@ mark{background:var(--gold2);color:inherit;border-radius:4px;padding:0 2px}
   <section class="info">
     <div><small>المكان</small><b>بيت مارمرقس</b><br>أبو تلات – العجمي</div>
     <div><small>الميعاد</small><b>الجمعة ٢٢ يناير</b><br>لحد الثلاثاء ٢٦ يناير</div>
-    <div><small>للاستفسار</small><a class="btn wa" style="margin-top:4px" href="https://wa.me/201273390283" target="_blank" rel="noopener">واتساب <span dir="ltr" style="unicode-bidi:isolate">0127 339 0283</span></a></div>
   </section>
-  <p class="foot">مش لاقي إبراشيتك؟ كلّمنا على <a href="https://wa.me/201273390283" target="_blank" rel="noopener">الواتساب</a> وهنوصلك بالمنسق.</p>
+  <section class="contact"><h2>للاستفسار</h2><p>مش لاقي إبراشيتك أو عندك سؤال؟ كلّمنا</p>
+    <div class="cbtns">
+      <div class="cb"><a class="btn wa" href="https://wa.me/201273390283" target="_blank" rel="noopener">${WA}واتساب</a><a class="btn tel" href="tel:01273390283">${TEL}اتصل</a><span dir="ltr">0127 339 0283</span></div>
+      <div class="cb"><a class="btn wa" href="https://wa.me/201228751117" target="_blank" rel="noopener">${WA}واتساب</a><a class="btn tel" href="tel:01228751117">${TEL}اتصل</a><span dir="ltr">0122 875 1117</span></div>
+    </div></section>
 </div>
 <div class="lb" id="lb"><img src="poster.jpg" alt="البوستر"></div>
 
@@ -107,28 +115,29 @@ DATA.forEach(x => { x.n = norm(x.d); });
 DATA.sort((a, b) => a.d.localeCompare(b.d, 'ar'));
 const fmtPhone = p => p.length === 11 ? p.slice(0, 4) + ' ' + p.slice(4, 7) + ' ' + p.slice(7) : p;
 const okPhone = p => /^01[0125]\d{8}$/.test(p);
-const hl = (text, q) => { if (!q) return esc(text); const t = String(text), i = t.indexOf(q); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(q) + '</mark>' + esc(t.slice(i + q.length)); };
+const hlUnused = (text, q) => { if (!q) return esc(text); const t = String(text), i = t.indexOf(q); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(q) + '</mark>' + esc(t.slice(i + q.length)); };
 const $ = s => document.querySelector(s), list = $('#list'), q = $('#q');
+const sel = q;
+DATA.forEach((x, i) => { const o = document.createElement('option'); o.value = i; o.textContent = x.d + (x.online ? ' — أونلاين' : ''); sel.appendChild(o); });
 function draw() {
-  const raw = q.value.trim(), nq = norm(raw), rows = nq ? DATA.filter(x => x.n.includes(nq)) : DATA;
-  $('#clr').style.display = raw ? 'block' : 'none';
-  $('#count').textContent = raw ? (rows.length ? 'لقينا ' + rows.length + (rows.length === 1 ? ' إبراشية' : ' إبراشيات') : '') : DATA.length + ' إبراشية — اكتب اسم إبراشيتك أو دوّر في القايمة';
+  const x = sel.value === '' ? null : DATA[+sel.value];
+  sel.classList.toggle('ph', !x);
+  $('#count').textContent = x ? '' : DATA.length + ' إبراشية في القايمة';
+  if (!x) { list.innerHTML = '<div class="hint">اختار إبراشيتك من القايمة اللي فوق عشان يظهرلك المنسق ورقمه</div>'; return; }
   const btns = (p, tag) => `${okPhone(p) ? `<a class="btn wa" href="https://wa.me/2${p}" target="_blank" rel="noopener">${ICON_WA}واتساب${tag}</a>` : ''}<a class="btn tel" href="tel:${p}">${ICON_TEL}اتصل${tag}</a>`;
   const people = x => x.names.length > 1 && x.names.length === x.phones.length ? x.names.map((n, i) => ({ n, ps: [x.phones[i]] })) : [{ n: x.names.join(' · '), ps: x.phones }];
-  list.innerHTML = rows.length ? rows.map(x => `<article class="c ${rows.length === 1 ? 'one' : ''}">
-      <div class="d" style="grid-column:1/-1">${hl(x.d, raw)}${x.online ? ' <span class="onb">الحجز أونلاين</span>' : ''}</div>
+  list.innerHTML = `<article class="c one">
+      <div class="d" style="grid-column:1/-1">${esc(x.d)}${x.online ? ' <span class="onb">الحجز أونلاين</span>' : ''}</div>
       ${x.online ? `<div class="onl"><div>${x.names.length ? 'الإبراشية دي بتحجز من لينك الأونلاين، وتقدر تكلم المنسق لو عندك سؤال.' : 'الإبراشية دي بتحجز من لينك الأونلاين على طول.'}</div><a class="btn go" href="${ONLINE_URL}" target="_blank" rel="noopener">${ICON_GO}احجز من لينك الأونلاين</a></div>` : ''}
       ${(x.names.length ? people(x) : []).map(pp => `<div><div class="who">المنسق: <b>${esc(pp.n)}</b></div><div class="num">${pp.ps.map(fmtPhone).join('  ·  ')}</div></div>
         <div class="acts">${pp.ps.map((p, i) => btns(p, pp.ps.length > 1 ? ' ' + (i + 1) : '')).join('')}</div>`).join('')}
-    </article>`).join('')
-    : `<div class="empty">مالقيناش إبراشية باسم «<b>${esc(raw)}</b>».<br>جرّب تكتب جزء من الاسم، أو كلّمنا على الواتساب.</div>`;
+    </article>`;
 }
-document.getElementById('onTop').href = ONLINE_URL;
-q.addEventListener('input', draw);
-$('#clr').onclick = () => { q.value = ''; draw(); q.focus(); };
+sel.addEventListener('change', () => { draw(); history.replaceState(null, '', sel.value === '' ? location.pathname : '?d=' + encodeURIComponent(DATA[+sel.value].d)); });
+document.querySelectorAll('.cb').forEach(c => { c.innerHTML = c.innerHTML.replace('${WA}', ICON_WA).replace('${TEL}', ICON_TEL); });
 $('#full').onclick = () => $('#lb').classList.add('on');
 $('#lb').onclick = () => $('#lb').classList.remove('on');
-const pre = new URLSearchParams(location.search).get('d'); if (pre) q.value = pre;
+const pre = new URLSearchParams(location.search).get('d'); if (pre) { const k = DATA.findIndex(x => x.n === norm(pre)) >= 0 ? DATA.findIndex(x => x.n === norm(pre)) : DATA.findIndex(x => x.n.includes(norm(pre))); if (k >= 0) sel.value = k; }
 draw();
 </script>
 </body>
