@@ -150,4 +150,4 @@ src/gs.js + build.sh  مصدر Code.gs (./build.sh بيجمعهم)
 صفحة لوحدها مالهاش علاقة بسيستم الحجز: https://andrewalkess.github.io/Mo2tmr-2027/coordinators.html
 - الشاب يكتب اسم إبراشيته ويلاقي المنسق ورقمه، وزرار واتساب واتصال.
 - لينك بإبراشية معينة: `coordinators.html?d=المنيا`.
-- البيانات في أول الـ `<script>` في `coordinators.html` (DATA): `d` الإبراشية، `names` المنسقين، `phones` الأرقام. عدّلها من GitHub مباشرة.
+- البيانات في أول الـ `<script>` في `coordinators.html` (DATA): `d` الإبراشية، `names` المنسقين، `phones` الأرقام، `online: true` للإبراشيات اللي بتحجز من لينك الأونلاين (ONLINE_URL). عدّلها من GitHub مباشرة.
