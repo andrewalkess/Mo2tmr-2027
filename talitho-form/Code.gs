@@ -45,8 +45,8 @@ const CONFIG = {
   CAPACITY: 300,          // عدد الأماكن – عدّله
   WAITLIST_LIMIT: 100,    // أقصى عدد في قائمة الانتظار (0 = مفتوح). لما يكمل التسجيل بيتقفل لوحده
 
-  FEE_NO_BUS: 950,
-  FEE_BUS: 1250,
+  FEE_NO_BUS: 1000,
+  FEE_BUS: 1300,
 
   CODE_PREFIX: 'TLT',     // أول حروف كود الحجز: TLT-0001
   POSTER_FILE_ID: '',     // (اختياري) ID صورة البوستر على Drive عشان تتحط في أول الفورم
@@ -122,7 +122,7 @@ function onOpen() {
     .addItem('🔒 قفل التسجيل', 'closeRegistration')
     .addItem('🔓 فتح التسجيل', 'openRegistration')
     .addItem('🔗 روابط الفورم', 'showLinks')
-    .addItem('⛪ تحديث سؤال الإبراشية في الفورم', 'updateDiocesesQuestion')
+    .addItem('⛪ تحديث الفورم (الإبراشيات والأسعار)', 'updateDiocesesQuestion')
     .addSeparator()
     .addItem('🔁 إعادة بناء الشيت ومعالجة كل الردود', 'reprocessAll')
     .addToUi();
@@ -450,11 +450,19 @@ function updateDiocesesQuestion() {
     const church = items.filter(function (it) { return it.getTitle() === Q.CHURCH; })[0];
     if (church) form.moveItem(li.getIndex(), church.getIndex()); // قبل سؤال الكنيسة
   }
-  // سطر التنبيه عن المحافظات
+  // اختيارات المواصلات بالأسعار الجديدة
+  const tr = items.filter(function (it) { return it.getTitle() === Q.TRANSPORT; })[0];
+  if (tr) tr.asMultipleChoiceItem().setChoiceValues([CHOICE_BUS, CHOICE_NO_BUS]);
+  // سطور التنبيهات: المحافظات والأسعار
+  const feeLine = '• الاشتراك ' + CONFIG.FEE_NO_BUS + ' جنيه من غير باص، و' + CONFIG.FEE_BUS + ' جنيه بالباص.';
   form.getItems(FormApp.ItemType.PAGE_BREAK).forEach(function (it) {
     const t = it.getHelpText();
-    if (t.indexOf('التسجيل لأصحاب البطاقات') >= 0) {
-      it.asPageBreakItem().setHelpText(t.split('\n').map(function (l) { return l.indexOf('التسجيل لأصحاب البطاقات') >= 0 ? RULES_TEXT : l; }).join('\n'));
+    if (t.indexOf('التسجيل لأصحاب البطاقات') >= 0 || t.indexOf('• الاشتراك') >= 0) {
+      it.asPageBreakItem().setHelpText(t.split('\n').map(function (l) {
+        if (l.indexOf('التسجيل لأصحاب البطاقات') >= 0) return RULES_TEXT;
+        if (l.indexOf('• الاشتراك') === 0) return feeLine;
+        return l;
+      }).join('\n'));
     }
   });
   // عمود «الإبراشية» في شيت التسجيلات
@@ -465,7 +473,7 @@ function updateDiocesesQuestion() {
     sh.setColumnWidth(COL['الإبراشية'], 220);
   }
   buildDashboard();
-  alert_('✅ سؤال «الإبراشية» اتحدّث في الفورم (' + names.length + ' اختيار)، والتنبيهات وعمود الشيت ولوحة المتابعة اتحدثوا.');
+  alert_('✅ الفورم اتحدّث: سؤال «الإبراشية» (' + names.length + ' اختيار)، والمواصلات بالأسعار الجديدة (' + CONFIG.FEE_BUS + ' / ' + CONFIG.FEE_NO_BUS + ')، والتنبيهات، وعمود الشيت ولوحة المتابعة.');
 }
 
 // ======================= لوحة المتابعة =======================
