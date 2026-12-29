@@ -54,8 +54,8 @@ var FORM_STATUS = { NEW: 'جديد', ACCEPTED: 'مقبول مبدئياً', CONF
 var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1, roomLookup: 1, findMe: 1, linkInfo: 1, linkSubmit: 1, linkStatus: 1 };
-var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', selfReg: false, caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReopen:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
+var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', onlineMsg: "أهلاً {الاسم الأول} 🙏\nاستلمنا طلبك لمؤتمر شباب جامعة شتاء 2027 «طالتشو» — كود الطلب {الكود}.\n\n📄 دي استمارة الحجز بتاعتك:\n{الاستمارة}\n\nاطبعها واملا بياناتك، واختمها من أبونا الكاهن أو أب الاعتراف، وصوّرها وابعتهالنا هنا.\nوبعدها هنبعتلك طريقة تحويل الفلوس عشان نأكد حجزك.", formPdf: 'https://andrewalkess.github.io/Mo2tmr-2027/form-single.pdf', selfReg: false, caps: { cairo: 0, bahary: 0, qebly: 0 } };
+var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReopen:1, onlineContacted:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/\D/g, '');
@@ -720,7 +720,7 @@ function Core(A) {
     settingsSave: function (d, u) {
       needAdmin(u);
       var caps = {}; REGIONS.forEach(function (r) { caps[r.k] = Math.max(0, Math.round(Number(d.caps && d.caps[r.k]) || 0)); });
-      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), busCount: Math.min(30, Math.max(1, Math.round(Number(d.busCount) || 8))), busCap: Math.min(150, Math.max(1, Math.round(Number(d.busCap) || 50))), formUrl: str(d.formUrl, 300), selfReg: !!d.selfReg, caps: caps, dioceses: {} };
+      var s = { title: str(d.title, 100) || DEFAULT_SETTINGS.title, subtitle: str(d.subtitle, 200), open: !!d.open, fee: 0, feeBus: Math.max(0, Math.round(Number(d.feeBus) || 0)), feeSelf: Math.max(0, Math.round(Number(d.feeSelf) || 0)), serialStart: Math.max(1, Math.round(Number(d.serialStart) || 1)), busCount: Math.min(30, Math.max(1, Math.round(Number(d.busCount) || 8))), busCap: Math.min(150, Math.max(1, Math.round(Number(d.busCap) || 50))), formUrl: str(d.formUrl, 300), onlineMsg: str(d.onlineMsg, 1500) || DEFAULT_SETTINGS.onlineMsg, formPdf: /^https?:\/\//.test(String(d.formPdf || '')) ? str(d.formPdf, 300) : DEFAULT_SETTINGS.formPdf, selfReg: !!d.selfReg, caps: caps, dioceses: {} };
       REGIONS.forEach(function (r) {
         var seen = {}, arr = (d.dioceses && d.dioceses[r.k]) || [];
         s.dioceses[r.k] = arr.map(function (x) { return str(x, 60); }).filter(function (x) { if (!x || seen[x]) return false; seen[x] = 1; return true; });
@@ -761,6 +761,13 @@ function Core(A) {
       return {};
     },
 
+    // اتبعتله الاستمارة على الواتساب → «اتواصلنا؟» في شيت الفورم
+    onlineContacted: function (d, u) {
+      needAdmin(u);
+      A.formUpdate(settings().formUrl, String(d.code || ''), { contacted: true });
+      log(u.username, 'بعت استمارة أونلاين على الواتساب', String(d.code || ''), '');
+      return {};
+    },
     // ترجيع طلب مرفوض/ملغي لـ «جديد» عشان تقرر فيه من الأول
     onlineReopen: function (d, u) {
       needAdmin(u);
@@ -1166,6 +1173,7 @@ function formUpdate_(url, code, upd) {
       set('status', upd.status);
     }
     if (upd.paid) set('paidFlag', true);
+    if (upd.contacted) set('contacted', true);
     if (upd.amount !== undefined) set('paidAmount', upd.amount);
     if (upd.note && H.idx.notes >= 0) {
       var cell = sh.getRange(row, H.idx.notes + 1), old = String(cell.getValue() || '');

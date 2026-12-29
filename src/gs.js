@@ -329,6 +329,7 @@ function formUpdate_(url, code, upd) {
       set('status', upd.status);
     }
     if (upd.paid) set('paidFlag', true);
+    if (upd.contacted) set('contacted', true);
     if (upd.amount !== undefined) set('paidAmount', upd.amount);
     if (upd.note && H.idx.notes >= 0) {
       var cell = sh.getRange(row, H.idx.notes + 1), old = String(cell.getValue() || '');

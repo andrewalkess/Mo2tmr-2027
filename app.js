@@ -1198,6 +1198,12 @@ async function showSelfReg(code) {
 
 /* ---------------- تسجيل الـ Online (فورم طاليتشو) ---------------- */
 const ON = { tab: 'waiting', q: '', list: [] };
+// رسالة الواتساب للأونلاين (من الإعدادات): {الاسم} {الاسم الأول} {الكود} {الاستمارة}
+const onlineWa = o => {
+  const t = String(S.settings.onlineMsg || '').replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
+    .replace(/\{الكود\}/g, o.code || '').replace(/\{الاستمارة\}/g, S.settings.formPdf || '');
+  return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
+};
 const FST = { 'جديد': 'waitlist', 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
 function vOnline(m) {
   m.innerHTML = head('تسجيل الـ Online', 'الشباب اللي سجلوا من فورم «طاليتشو» — أكّد الحجز بعد ما يدفع، فيتنقل للحجوزات وياخد سيريال',
@@ -1236,7 +1242,7 @@ function vOnline(m) {
         ${o.idCard && /^https:\/\//.test(o.idCard) ? `<a class="btn sm" href="${esc(o.idCard)}" target="_blank" rel="noopener">📄 البطاقة</a>` : ''}
         ${o.uniCard && /^https:\/\//.test(o.uniCard) ? `<a class="btn sm" href="${esc(o.uniCard)}" target="_blank" rel="noopener">📄 الكارنيه</a>` : ''}
         ${o.facebook && /^https:\/\//.test(o.facebook) ? `<a class="btn sm" href="${esc(o.facebook)}" target="_blank" rel="noopener">فيسبوك</a>` : ''}
-        ${/^01\d{9}$/.test(o.phone) ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
+        ${/^01\d{9}$/.test(o.phone) ? (o.confirmed ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : `<a class="btn sm ${o.contacted ? '' : 'wa-go'}" data-wa href="${esc(onlineWa(o))}" target="_blank" rel="noopener">💬 ${o.contacted ? 'اتبعتله الاستمارة ✓' : 'ابعت الاستمارة واتساب'}</a>`) : ''}
         <span style="flex:1"></span>
         ${o.confirmed || isViewer() ? '' : `${o.status === 'مرفوض' || o.status === 'ملغي' ? '<button class="btn sm" data-a="reopen">↩️ رجّعه للمراجعة</button>' : '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button>'}<button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>✓ تأكيد الحجز</button>`}
       </div></div>`).join('')
@@ -1253,6 +1259,8 @@ function vOnline(m) {
   $('#onQ').oninput = e => { ON.q = e.target.value; draw(); };
   $('#onRf').onclick = e => load(e.currentTarget);
   $('#onList').addEventListener('click', async e => {
+    const w = e.target.closest('[data-wa]');
+    if (w) { const o = ON.list.find(x => x.code === w.closest('.onc').dataset.code); if (o && !o.contacted) { o.contacted = true; api('onlineContacted', { code: o.code }).then(() => draw()).catch(() => {}); } return; }
     const a = e.target.closest('button[data-a]'); if (!a) return;
     const o = ON.list.find(x => x.code === a.closest('.onc').dataset.code); if (!o) return;
     if (a.dataset.a === 'reopen') {
@@ -1450,7 +1458,9 @@ function vSettings(m) {
       ${S.driveUrl ? `<p class="small" style="margin:8px 0 0">📁 صور الإيصالات والبطاقات بتتحفظ في <a href="${esc(S.driveUrl)}" target="_blank" rel="noopener">الفولدر ده على Google Drive</a> (فولدر لكل خادم).</p>` : ''}
       <p class="small mut" style="margin:8px 0 0">كل خادم انت مفعّل له «لينك تسجيل للشباب» من <a href="#users">المستخدمين</a> بياخد لينك يبعته للشباب. الشاب اللي دفع بيسجّل نفسه، والطلب بيروح للخادم يأكده ويطلعله سيريال. لو قفلتها هنا، كل اللينكات بتقف.</p></div>
     <div class="card"><h3>ربط فورم «طاليتشو» (تسجيل الـ Online)</h3><p class="small mut" style="margin:-6px 0 14px">افتح شيت الفورم (اللي فيه تاب «التسجيلات») وانسخ الرابط من فوق والصقه هنا. الشيت لازم يكون على نفس حساب Google بتاع السيستم.</p>
-      <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label></div>
+      <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label>
+      <label class="f" style="margin-top:12px">رابط الاستمارة (PDF) <small>اللي بيتبعت للشاب</small><input name="formPdf" dir="ltr" value="${esc(s.formPdf || '')}"></label>
+      <label class="f" style="margin-top:12px">رسالة الواتساب للأونلاين <small>{الاسم} {الاسم الأول} {الكود} {الاستمارة} بيتحطوا لوحدهم</small><textarea name="onlineMsg" rows="9">${esc(s.onlineMsg || '')}</textarea></label></div>
     <div class="card"><h3>الباصات</h3><p class="small mut" style="margin:-6px 0 14px">بيتعمل جدول لكل باص في تاب Bus في الشيت. لو غيّرت العدد أو السعة، اللي ركبوا بيفضلوا متسجلين.</p><div class="grid">
       <label class="f">عدد الباصات<input name="busCount" type="number" min="1" max="30" inputmode="numeric" value="${esc(s.busCount)}"></label>
       <label class="f">السعة لكل باص<input name="busCap" type="number" min="1" max="150" inputmode="numeric" value="${esc(s.busCap)}"></label></div></div>
@@ -1467,7 +1477,7 @@ function vSettings(m) {
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
     const dioceses = {}; S.regions.forEach(r => { dioceses[r.k] = String(d['dio_' + r.k] || '').split('\n').map(x => x.trim()).filter(Boolean); });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, selfReg: $('[name=selfReg]', f).checked, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, formPdf: d.formPdf, onlineMsg: d.onlineMsg, selfReg: $('[name=selfReg]', f).checked, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
