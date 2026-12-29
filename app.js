@@ -1200,7 +1200,7 @@ async function showSelfReg(code) {
 const ON = { tab: 'review', q: '', list: [] };
 // رسالة الواتساب للأونلاين (من الإعدادات): {الاسم} {الاسم الأول} {الكود} {الاستمارة}
 const onlineWa = o => {
-  const t = String(S.settings.onlineMsg || '').replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
+  const t = String(S.settings.onlineMsg || '').replace(/\s*[—-]\s*كود الطلب\s*\{الكود\}/g, '').replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
     .replace(/\{الكود\}/g, o.code || '').replace(/\{الاستمارة\}/g, S.settings.formPdf || '');
   return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
 };
@@ -1214,7 +1214,7 @@ const loadFormPdf = async () => {
 };
 const onlineText = o => decodeURIComponent(onlineWa(o).split('text=')[1]).replace(/📄[^\n]*\n?https?:\/\/\S+\.pdf/, '📄 مرفق استمارة الحجز بتاعتك.');
 async function sendFormPdf(o, btn) {
-  const mark = () => { if (btn) { btn.classList.remove('wa-go'); btn.textContent = '📄 اتبعتله الاستمارة ✓ (ابعت تاني)'; } if (!o.contacted) { o.contacted = true; api('onlineContacted', { code: o.code }).catch(() => {}); } };
+  const mark = () => { if (btn) btn.textContent = '📎 اتبعتت كملف ✓'; if (!o.contacted) { o.contacted = true; api('onlineContacted', { code: o.code }).catch(() => {}); } };
   let f = FORM_FILE;
   if (!f) { try { f = await loadFormPdf(); } catch (e) { f = null; } }
   if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
@@ -1273,7 +1273,7 @@ function vOnline(m) {
         ${o.uniCard && /^https:\/\//.test(o.uniCard) ? `<a class="btn sm" href="${esc(o.uniCard)}" target="_blank" rel="noopener">📄 الكارنيه</a>` : ''}
         ${o.facebook && /^https:\/\//.test(o.facebook) ? `<a class="btn sm" href="${esc(o.facebook)}" target="_blank" rel="noopener">فيسبوك</a>` : ''}
         ${/^01\d{9}$/.test(o.phone) && o.stage !== 'pay' ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
-        ${o.stage === 'pay' && /^01\d{9}$/.test(o.phone) ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 افتح محادثته</a><button class="btn sm ${o.contacted ? '' : 'wa-go'}" data-pdf>📄 ${o.contacted ? 'اتبعتله الاستمارة ✓ (ابعت تاني)' : 'ابعتله الاستمارة PDF'}</button>${S.settings.payMsg ? `<a class="btn sm" href="${esc(payWa(o))}" target="_blank" rel="noopener">💳 طريقة الدفع</a>` : ''}` : ''}
+        ${o.stage === 'pay' && /^01\d{9}$/.test(o.phone) ? `<a class="btn sm ${o.contacted ? '' : 'wa-go'}" data-wa href="${esc(onlineWa(o))}" target="_blank" rel="noopener">📄 ${o.contacted ? 'اتبعتله الاستمارة ✓ (ابعت تاني)' : 'ابعتله الاستمارة واتساب'}</a><button class="btn sm" data-pdf title="من قايمة المشاركة — بتختار محادثته بنفسك">📎 ابعتها كملف</button>${S.settings.payMsg ? `<a class="btn sm" href="${esc(payWa(o))}" target="_blank" rel="noopener">💳 طريقة الدفع</a>` : ''}` : ''}
         <span style="flex:1"></span>
         ${isViewer() ? '' : o.stage === 'review' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="approve">① البطاقة والكارنيه تمام</button>'
           : o.stage === 'pay' ? `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>② اتدفع — أكّد الحجز</button>`
