@@ -33,7 +33,7 @@ var Demo = (function () {
     setKV: function (k, v) { db.kv = db.kv || {}; db.kv[k] = JSON.parse(JSON.stringify(v)); save(); },
     replaceAll: function (t, objs) { db[t] = JSON.parse(JSON.stringify(objs)); save(); },
     formRows: function () { return JSON.parse(JSON.stringify(db.form || [])); },
-    formUpdate: function (url, code, u) { (db.form || []).forEach(function (r) { if (r.code === code) { if (u.status) r.status = u.status; if (u.paid) r.paidFlag = true; if (u.amount !== undefined) r.paidAmount = u.amount; if (u.note) r.notes = (r.notes ? r.notes + ' | ' : '') + u.note; } }); save(); },
+    formUpdate: function (url, code, u) { (db.form || []).forEach(function (r) { if (r.code === code) { if (u.status) r.status = u.status; if (u.paid) r.paidFlag = true; if (u.amount !== undefined) r.paidAmount = u.amount; if (u.transport) r.transport = u.transport; if (u.fee !== undefined) r.fee = u.fee; if (u.note) r.notes = (r.notes ? r.notes + ' | ' : '') + u.note; } }); save(); },
     attendance: function () { db.att = db.att || { buses: {}, house: [] }; return JSON.parse(JSON.stringify(db.att)); },
     attMark: function (kind, no, rec) { db.att = db.att || { buses: {}, house: [] }; if (kind === 'bus') (db.att.buses[no] = db.att.buses[no] || []).push(rec); else db.att.house.push(rec); save(); },
     attUnmark: function (id) { var f = function (a) { return a.filter(function (e) { return String(e.id) !== String(id); }); }; for (var k in db.att.buses) db.att.buses[k] = f(db.att.buses[k]); db.att.house = f(db.att.house); save(); }

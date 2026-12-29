@@ -330,6 +330,8 @@ function formUpdate_(url, code, upd) {
     }
     if (upd.paid) set('paidFlag', true);
     if (upd.contacted) set('contacted', true);
+    if (upd.transport) set('transport', upd.transport);
+    if (upd.fee !== undefined) set('fee', upd.fee);
     if (upd.amount !== undefined) set('paidAmount', upd.amount);
     if (upd.note && H.idx.notes >= 0) {
       var cell = sh.getRange(row, H.idx.notes + 1), old = String(cell.getValue() || '');

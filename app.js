@@ -1261,7 +1261,7 @@ function vOnline(m) {
         ${o.diocese ? `<div><span>الإبراشية</span>${esc(o.diocese)}</div>` : ''}
         <div><span>الكنيسة</span>${esc(o.church)}</div>
         <div><span>أب الاعتراف</span>${esc(o.father)} <span dir="ltr">${esc(o.fatherPhone)}</span></div>
-        <div><span>المواصلات</span>${busTag(o.bus)} ${fmt(priceOf(o.bus))} ج</div>
+        <div><span>المواصلات</span>${busTag(o.bus)} ${fmt(priceOf(o.bus))} ج${!o.confirmed && isAdmin() ? ` <button class="btn sm ghost" data-setbus="${o.bus === 'bus' ? 'self' : 'bus'}" title="غيّر المواصلات">🔄 ${o.bus === 'bus' ? 'خليه من غير باص' : 'زوّد باص'}</button>` : ''}</div>
         <div><span>الرقم القومي</span><span dir="ltr">${esc(o.nid)}</span></div>
         <div><span>اتسجل</span>${esc(o.ts)}</div>
       </div>
@@ -1294,6 +1294,13 @@ function vOnline(m) {
   $('#onList').addEventListener('click', async e => {
     const pf = e.target.closest('[data-pdf]');
     if (pf) { const o = ON.list.find(x => x.code === pf.closest('.onc').dataset.code); if (o) sendFormPdf(o, pf); return; }
+    const sb = e.target.closest('[data-setbus]');
+    if (sb) {
+      const o = ON.list.find(x => x.code === sb.closest('.onc').dataset.code); if (!o) return;
+      const nb = sb.dataset.setbus;
+      if (!confirm(`${o.name}\nتغيير المواصلات لـ «${nb === 'bus' ? 'باص' : 'من غير باص'}» — المبلغ هيبقى ${fmt(priceOf(nb))} جنيه؟`)) return;
+      return busy(sb, async () => { try { await api('onlineSetBus', { code: o.code, bus: nb }); o.bus = nb; toast('اتغيرت المواصلات ✓ — المبلغ ' + fmt(priceOf(nb)) + ' ج'); draw(); load(); } catch (x) { toast(x.message, 'bad'); } });
+    }
     const w = e.target.closest('[data-wa]');
     if (w) { const o = ON.list.find(x => x.code === w.closest('.onc').dataset.code); if (o && !o.contacted) { o.contacted = true; api('onlineContacted', { code: o.code }).then(() => draw()).catch(() => {}); } return; }
     const a = e.target.closest('button[data-a]'); if (!a) return;
