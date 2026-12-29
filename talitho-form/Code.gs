@@ -58,6 +58,7 @@ const SHEET_DASH = 'لوحة المتابعة';
 const MAX_ROWS = 3000;
 
 const STATUS = {
+  NEW: 'جديد',               // كل تسجيل جديد — مفيش أي قرار أوتوماتيك، اللجنة بس اللي بتقرر
   ACCEPTED: 'مقبول مبدئياً',
   CONFIRMED: 'مؤكد',
   WAITLIST: 'قائمة انتظار',
@@ -270,6 +271,7 @@ function setupRegSheet_(ss) {
   const all = sh.getRange(2, 1, MAX_ROWS - 1, HEADERS.length);
   const statusLetter = colLetter_(COL['الحالة']);
   const colors = {};
+  colors[STATUS.NEW] = '#ffffff';
   colors[STATUS.ACCEPTED] = '#fff4c2';
   colors[STATUS.CONFIRMED] = '#c8f0c8';
   colors[STATUS.WAITLIST] = '#dbe8ff';
@@ -335,20 +337,13 @@ function processRecord_(rec, ts) {
   const activeCount = countStatus(ACTIVE_STATUSES);
   const waitCount = countStatus([STATUS.WAITLIST]);
 
-  let status, reason = [];
-  if (!info.valid) {
-    status = STATUS.REJECTED; reason.push('رقم قومي غير صحيح: ' + info.error);
-  } else if (existing) {
-    status = STATUS.DUPLICATE; reason.push('مسجل قبل كده بكود ' + existing[COL['كود الحجز'] - 1]);
-  } else if (allowedGovs.indexOf(info.govCode) === -1) {
-    status = STATUS.REJECTED; reason.push('محافظة البطاقة: ' + info.govName + (dio ? ' (مش تبع ' + dio.name + ')' : ''));
-  } else if (age < CONFIG.MIN_AGE || age > CONFIG.MAX_AGE) {
-    status = STATUS.REJECTED; reason.push('السن ' + age + ' سنة');
-  } else if (activeCount < CONFIG.CAPACITY) {
-    status = STATUS.ACCEPTED;
-  } else {
-    status = STATUS.WAITLIST; reason.push('رقم ' + (waitCount + 1) + ' في الانتظار');
-  }
+  // مفيش رفض ولا قبول أوتوماتيك: كل طلب بيبقى «جديد»، والنظام بيكتب ملاحظات بس عشان اللجنة تقرر
+  let status = STATUS.NEW, reason = [];
+  if (!info.valid) reason.push('⚠️ الرقم القومي: ' + info.error);
+  if (existing) reason.push('⚠️ مسجل قبل كده بكود ' + existing[COL['كود الحجز'] - 1]);
+  if (info.valid && allowedGovs.indexOf(info.govCode) === -1) reason.push('⚠️ محافظة البطاقة: ' + info.govName + (dio ? ' (مش تبع ' + dio.name + ')' : ' (مش من المحافظات المسموحة)'));
+  if (info.valid && (age < CONFIG.MIN_AGE || age > CONFIG.MAX_AGE)) reason.push('⚠️ السن ' + age + ' سنة');
+  if (activeCount >= CONFIG.CAPACITY) reason.push('ℹ️ الأماكن (' + CONFIG.CAPACITY + ') كملت');
   if (!/^01[0125]\d{8}$/.test(phone)) reason.push('⚠️ راجع رقم الموبايل');
 
   const code = nextCode_();
@@ -369,12 +364,7 @@ function processRecord_(rec, ts) {
   sh.getRange(r, 1, 1, row.length).setValues([row]);
   sh.getRange(r, COL['اتواصلنا؟'], 1, 2).insertCheckboxes();
 
-  // قفل التسجيل لما الأماكن وقائمة الانتظار يكملوا
-  const newActive = activeCount + (status === STATUS.ACCEPTED ? 1 : 0);
-  const newWait = waitCount + (status === STATUS.WAITLIST ? 1 : 0);
-  if (CONFIG.WAITLIST_LIMIT > 0 && newActive >= CONFIG.CAPACITY && newWait >= CONFIG.WAITLIST_LIMIT) {
-    getForm_().setAcceptingResponses(false);
-  }
+  // مفيش قفل أوتوماتيك للفورم — اقفله بنفسك من المنيو «🔒 قفل التسجيل»
 }
 
 // ======================= أدوات اللجنة =======================
@@ -465,8 +455,16 @@ function updateDiocesesQuestion() {
       }).join('\n'));
     }
   });
-  // عمود «الإبراشية» في شيت التسجيلات
+  // عمود «الإبراشية» في شيت التسجيلات + المبلغ المطلوب بالأسعار الجديدة للي لسه ماتأكدوش
   const sh = getSs_().getSheetByName(SHEET_REG);
+  if (sh && sh.getLastRow() > 1) {
+    const n = sh.getLastRow() - 1, trs = sh.getRange(2, COL['المواصلات'], n, 1).getValues(), sts = sh.getRange(2, COL['الحالة'], n, 1).getValues();
+    const fees = sh.getRange(2, COL['المبلغ المطلوب'], n, 1).getValues().map(function (f, i) {
+      if (sts[i][0] === STATUS.CONFIRMED || !trs[i][0]) return f;
+      return [String(trs[i][0]).indexOf('بالباص') === 0 ? CONFIG.FEE_BUS : CONFIG.FEE_NO_BUS];
+    });
+    sh.getRange(2, COL['المبلغ المطلوب'], n, 1).setValues(fees);
+  }
   if (sh) {
     if (sh.getMaxColumns() < HEADERS.length) sh.insertColumnsAfter(sh.getMaxColumns(), HEADERS.length - sh.getMaxColumns());
     sh.getRange(1, COL['الإبراشية']).setValue('الإبراشية').setFontWeight('bold').setBackground('#7b1e1e').setFontColor('#ffffff').setHorizontalAlignment('center');
@@ -563,7 +561,10 @@ function whatsappFormula_(phone, name, code, status) {
   if (!/^01\d{9}$/.test(phone)) return '';
   const first = String(name).split(/\s+/)[0];
   let msg;
-  if (status === STATUS.ACCEPTED || status === STATUS.CONFIRMED) {
+  if (status === STATUS.NEW) {
+    msg = 'أهلاً ' + first + ' 🙏\nاستلمنا طلبك لـ ' + CONFIG.CONF_NAME + ' «' + CONFIG.THEME + '» وكود الطلب ' + code +
+      '\nهنراجع بياناتك ونكلمك.';
+  } else if (status === STATUS.ACCEPTED || status === STATUS.CONFIRMED) {
     msg = 'أهلاً ' + first + ' 🙏\nتم تسجيلك مبدئياً في ' + CONFIG.CONF_NAME + ' «' + CONFIG.THEME + '»\n' +
       'كود الحجز: ' + code + '\nهنبعتلك الاستمارة الورقية وطريقة الدفع عشان نأكد حجزك.';
   } else if (status === STATUS.WAITLIST) {

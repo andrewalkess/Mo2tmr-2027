@@ -1198,7 +1198,7 @@ async function showSelfReg(code) {
 
 /* ---------------- تسجيل الـ Online (فورم طاليتشو) ---------------- */
 const ON = { tab: 'waiting', q: '', list: [] };
-const FST = { 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
+const FST = { 'جديد': 'waitlist', 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
 function vOnline(m) {
   m.innerHTML = head('تسجيل الـ Online', 'الشباب اللي سجلوا من فورم «طاليتشو» — أكّد الحجز بعد ما يدفع، فيتنقل للحجوزات وياخد سيريال',
     `<button class="btn" id="onRf">${ico('refresh')}تحديث</button>`) +
@@ -1225,11 +1225,11 @@ function vOnline(m) {
         ${o.diocese ? `<div><span>الإبراشية</span>${esc(o.diocese)}</div>` : ''}
         <div><span>الكنيسة</span>${esc(o.church)}</div>
         <div><span>أب الاعتراف</span>${esc(o.father)} <span dir="ltr">${esc(o.fatherPhone)}</span></div>
-        <div><span>المواصلات</span>${busTag(o.bus)} ${o.fee ? fmt(o.fee) + ' ج' : ''}</div>
+        <div><span>المواصلات</span>${busTag(o.bus)} ${fmt(priceOf(o.bus))} ج</div>
         <div><span>الرقم القومي</span><span dir="ltr">${esc(o.nid)}</span></div>
         <div><span>اتسجل</span>${esc(o.ts)}</div>
       </div>
-      ${o.reason ? `<div class="small" style="color:var(--warn);margin-top:6px">${esc(o.reason)}</div>` : ''}
+      ${o.reason ? `<div class="msg" style="margin-top:8px;padding:8px 12px;font-size:14px;background:color-mix(in srgb,var(--warn) 12%,var(--card))"><b>ملاحظات:</b> ${esc(o.reason)}</div>` : ''}
       ${o.notes ? `<div class="small mut" style="margin-top:4px">ملاحظات: ${esc(o.notes)}</div>` : ''}
       ${o.alreadyBooked && !o.confirmed ? `<div class="msg bad" style="margin-top:8px">الرقم ده متسجل في الحجوزات عن طريق ${esc(userName(o.alreadyBooked.servant))} (سيريال ${esc(o.alreadyBooked.id)})</div>` : ''}
       <div class="row" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
@@ -1238,7 +1238,7 @@ function vOnline(m) {
         ${o.facebook && /^https:\/\//.test(o.facebook) ? `<a class="btn sm" href="${esc(o.facebook)}" target="_blank" rel="noopener">فيسبوك</a>` : ''}
         ${/^01\d{9}$/.test(o.phone) ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
         <span style="flex:1"></span>
-        ${o.confirmed || isViewer() ? '' : `${o.status !== 'مرفوض' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button>' : ''}<button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>✓ تأكيد الحجز</button>`}
+        ${o.confirmed || isViewer() ? '' : `${o.status === 'مرفوض' || o.status === 'ملغي' ? '<button class="btn sm" data-a="reopen">↩️ رجّعه للمراجعة</button>' : '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button>'}<button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>✓ تأكيد الحجز</button>`}
       </div></div>`).join('')
       : `<div class="card empty">${ON.tab === 'waiting' ? 'مفيش حد مستني التأكيد' : 'مفيش حاجة هنا'}</div>`;
   };
@@ -1255,6 +1255,9 @@ function vOnline(m) {
   $('#onList').addEventListener('click', async e => {
     const a = e.target.closest('button[data-a]'); if (!a) return;
     const o = ON.list.find(x => x.code === a.closest('.onc').dataset.code); if (!o) return;
+    if (a.dataset.a === 'reopen') {
+      return busy(a, async () => { try { await api('onlineReopen', { code: o.code }); toast('رجع «جديد» — قرر فيه'); load(); } catch (x) { toast(x.message, 'bad'); } });
+    }
     if (a.dataset.a === 'rej') {
       const reason = await ask('رفض طلب ' + o.name, 'الحالة في شيت الفورم هتبقى «مرفوض».', 'رفض', 'bad', 'السبب (اختياري)');
       if (reason == null) return;
@@ -1275,7 +1278,7 @@ function confirmOnline(o, done) {
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">المواصلات</div><div class="chips">${Object.entries(BUS).map(([k, n]) => `<label><input type="radio" name="bus" value="${k}" ${o.bus === k ? 'checked' : ''}>${n}</label>`).join('')}</div></div>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">وسيلة الدفع</div><div class="chips">${Object.entries(PAY).map(([k, n]) => `<label><input type="radio" name="pay" value="${k}">${n}</label>`).join('')}</div></div>
       <div class="full"><div class="small" style="font-weight:600;margin-bottom:6px">النوع</div>${genChips(/أنث|انث/.test(o.gender || '') ? 'f' : /ذكر/.test(o.gender || '') ? 'm' : '')}</div>
-      <label class="f">المبلغ المدفوع (جنيه)<input name="paid" type="number" min="0" inputmode="numeric" value="${esc(o.fee || priceOf(o.bus))}"></label>
+      <label class="f">المبلغ المدفوع (جنيه)<input name="paid" type="number" min="0" inputmode="numeric" value="${esc(priceOf(o.bus))}"></label>
       <div class="full" id="cm"></div></form>`,
     foot: `<button class="btn pri" id="cOk">✓ تأكيد ونقل للحجوزات</button><button class="btn" id="cNo">رجوع</button>` });
   const f = $('#cf', md.el); wireDiocese(f);

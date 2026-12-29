@@ -48,13 +48,13 @@ var LOG_COLS  = ['at','user','action','target','details'];
 // تسجيل الـ Online = ردود فورم «طاليتشو». السيستم بيقرا شيت «التسجيلات» بتاع الفورم، والأدمن بيأكد بعد الدفع.
 // تاب Online عندنا بيسجل مين اتأكد وخد أنهي سيريال.
 var ONLINE_COLS = ['code','bookingId','confirmedAt','confirmedBy','paid','pay','name','phone'];
-var FORM_STATUS = { ACCEPTED: 'مقبول مبدئياً', CONFIRMED: 'مؤكد', WAITLIST: 'قائمة انتظار', REJECTED: 'مرفوض', DUPLICATE: 'مكرر', CANCELLED: 'ملغي' };
+var FORM_STATUS = { NEW: 'جديد', ACCEPTED: 'مقبول مبدئياً', CONFIRMED: 'مؤكد', WAITLIST: 'قائمة انتظار', REJECTED: 'مرفوض', DUPLICATE: 'مكرر', CANCELLED: 'ملغي' };
 // الحجوزات المؤكدة من الفورم بتتسجل باسم الأدمن المسؤول (بتظهر في تابه وفلوسه). 'online' اسم قديم بيتحول له.
 var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1, roomLookup: 1, findMe: 1, linkInfo: 1, linkSubmit: 1, linkStatus: 1 };
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', selfReg: false, caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
+var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReopen:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/\D/g, '');
@@ -218,7 +218,8 @@ function Core(A) {
       r.diocese = String(r.diocese || '').trim(); var dr = r.diocese ? dioRegion(r.diocese) : '';
       r.region = dr || (/الإسكندرية|الاسكندرية|البحيرة|القليوبية|المنوفية/.test(r.gov) ? 'bahary' : /القاهرة|الجيزة/.test(r.gov) ? 'cairo' : '');
       if (!dr) r.diocese = r.region === 'cairo' ? 'القاهرة' : /الإسكندرية|الاسكندرية/.test(r.gov) ? 'الاسكندرية' : '';
-      r.waiting = !c && (r.status === FORM_STATUS.ACCEPTED || r.status === FORM_STATUS.WAITLIST);
+      // أي طلب مش مؤكد ومش مرفوض/ملغي من الأدمن بيفضل مستني قرارك
+      r.waiting = !c && [FORM_STATUS.REJECTED, FORM_STATUS.CANCELLED, FORM_STATUS.CONFIRMED].indexOf(r.status) < 0;
       return r;
     });
   }
@@ -742,9 +743,9 @@ function Core(A) {
       if (r.confirmed) err('الطلب ده اتأكد قبل كده (سيريال ' + r.bookingId + ')');
       var b = clean({ name: r.name, phone: r.phone, church: d.church, region: d.region, bus: d.bus || r.bus, pay: d.pay, gender: d.gender || r.gender });
       if ((settings().dioceses[b.region] || []).indexOf(b.church) < 0) err('اختار الإبراشية');
-      // السعر = المبلغ المطلوب في الفورم (لو المواصلات زي ما هي)، وإلا سعر الإعدادات
+      // السعر دايماً من الإعدادات (المبلغ اللي في الفورم ممكن يكون بسعر قديم)
       var owner = findUser(ONLINE_OWNER) ? ONLINE_OWNER : u.username;
-      var nb = createBooking(b, owner, '', d.paid, u.username, 'تأكيد حجز أونلاين ' + r.code, b.bus === r.bus && Number(r.fee) ? Number(r.fee) : null);
+      var nb = createBooking(b, owner, '', d.paid, u.username, 'تأكيد حجز أونلاين ' + r.code, null);
       A.insert('online', { code: r.code, bookingId: nb.id, confirmedAt: A.now(), confirmedBy: u.username, paid: nb.paid, pay: nb.pay, name: nb.name, phone: nb.phone });
       try { A.formUpdate(settings().formUrl, r.code, { status: FORM_STATUS.CONFIRMED, paid: true, amount: nb.paid, note: 'سيريال ' + nb.id }); } catch (e) {}
       return { booking: nb };
@@ -756,6 +757,17 @@ function Core(A) {
       if (r.confirmed) err('الطلب ده اتأكد واتحول لحجز — الغيه من الحجوزات');
       A.formUpdate(settings().formUrl, r.code, { status: FORM_STATUS.REJECTED, note: str(d.reason, 200) || 'اترفض من الأدمن' });
       log(u.username, 'رفض طلب أونلاين', r.code, r.name + (d.reason ? ' — ' + d.reason : ''));
+      return {};
+    },
+
+    // ترجيع طلب مرفوض/ملغي لـ «جديد» عشان تقرر فيه من الأول
+    onlineReopen: function (d, u) {
+      needAdmin(u);
+      var items = onlineItems(); if (!items) err('حط رابط شيت الفورم في الإعدادات الأول');
+      var r = items.filter(function (x) { return x.code === String(d.code); })[0]; if (!r) err('الطلب مش موجود');
+      if (r.confirmed) err('الطلب ده اتأكد واتحول لحجز');
+      A.formUpdate(settings().formUrl, r.code, { status: FORM_STATUS.NEW, note: 'رجّعه الأدمن للمراجعة' + (r.reason ? ' — قبل كده: ' + r.reason : '') });
+      log(u.username, 'ترجيع طلب أونلاين للمراجعة', r.code, r.name);
       return {};
     },
 
