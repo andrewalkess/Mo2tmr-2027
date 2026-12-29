@@ -457,6 +457,9 @@ function updateDiocesesQuestion() {
   });
   // عمود «الإبراشية» في شيت التسجيلات + المبلغ المطلوب بالأسعار الجديدة للي لسه ماتأكدوش
   const sh = getSs_().getSheetByName(SHEET_REG);
+  // قايمة الحالات في عمود «الحالة» (فيها «جديد»)
+  if (sh) sh.getRange(2, COL['الحالة'], Math.max(sh.getMaxRows() - 1, 1), 1).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(Object.keys(STATUS).map(function (k) { return STATUS[k]; }), true).setAllowInvalid(false).build());
   if (sh && sh.getLastRow() > 1) {
     const n = sh.getLastRow() - 1, trs = sh.getRange(2, COL['المواصلات'], n, 1).getValues(), sts = sh.getRange(2, COL['الحالة'], n, 1).getValues();
     const fees = sh.getRange(2, COL['المبلغ المطلوب'], n, 1).getValues().map(function (f, i) {

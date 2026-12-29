@@ -1153,7 +1153,18 @@ function formUpdate_(url, code, upd) {
   var codes = sh.getRange(2, H.idx.code + 1, n - 1, 1).getValues();
   for (var i = 0; i < codes.length; i++) if (String(codes[i][0]).trim() === String(code)) {
     var row = i + 2, set = function (k, v) { if (H.idx[k] >= 0) sh.getRange(row, H.idx[k] + 1).setValue(v); };
-    if (upd.status) set('status', upd.status);
+    if (upd.status) {
+      // لو قايمة الحالات في شيت الفورم قديمة ومافيهاش الحالة دي، نضيفها للقايمة (عشان مايرفضش الكتابة)
+      var sc = sh.getRange(row, H.idx.status + 1), rule = sc.getDataValidation();
+      if (rule && rule.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+        var vals = rule.getCriteriaValues()[0] || [];
+        if (vals.indexOf(upd.status) < 0) {
+          var nr = rule.copy().requireValueInList(vals.concat([upd.status]), true).build();
+          sh.getRange(2, H.idx.status + 1, Math.max(sh.getMaxRows() - 1, 1), 1).setDataValidation(nr);
+        }
+      }
+      set('status', upd.status);
+    }
     if (upd.paid) set('paidFlag', true);
     if (upd.amount !== undefined) set('paidAmount', upd.amount);
     if (upd.note && H.idx.notes >= 0) {
