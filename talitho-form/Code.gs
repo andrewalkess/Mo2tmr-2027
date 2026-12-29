@@ -59,6 +59,7 @@ const MAX_ROWS = 3000;
 
 const STATUS = {
   NEW: 'جديد',               // كل تسجيل جديد — مفيش أي قرار أوتوماتيك، اللجنة بس اللي بتقرر
+  PAY: 'مستني الدفع',        // المرحلة التانية: البطاقة والكارنيه تمام واتبعتله الاستمارة
   ACCEPTED: 'مقبول مبدئياً',
   CONFIRMED: 'مؤكد',
   WAITLIST: 'قائمة انتظار',
@@ -272,6 +273,7 @@ function setupRegSheet_(ss) {
   const statusLetter = colLetter_(COL['الحالة']);
   const colors = {};
   colors[STATUS.NEW] = '#ffffff';
+  colors[STATUS.PAY] = '#ffe8cc';
   colors[STATUS.ACCEPTED] = '#fff4c2';
   colors[STATUS.CONFIRMED] = '#c8f0c8';
   colors[STATUS.WAITLIST] = '#dbe8ff';

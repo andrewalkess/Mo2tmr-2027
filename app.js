@@ -1197,30 +1197,60 @@ async function showSelfReg(code) {
 }
 
 /* ---------------- تسجيل الـ Online (فورم طاليتشو) ---------------- */
-const ON = { tab: 'waiting', q: '', list: [] };
+const ON = { tab: 'review', q: '', list: [] };
 // رسالة الواتساب للأونلاين (من الإعدادات): {الاسم} {الاسم الأول} {الكود} {الاستمارة}
 const onlineWa = o => {
   const t = String(S.settings.onlineMsg || '').replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
     .replace(/\{الكود\}/g, o.code || '').replace(/\{الاستمارة\}/g, S.settings.formPdf || '');
   return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
 };
-const FST = { 'جديد': 'waitlist', 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
+// الاستمارة كملف PDF: بتتحمّل مرة واحدة، وبتتبعت من قايمة المشاركة (واتساب) مع الرسالة
+let FORM_FILE = null;
+const loadFormPdf = async () => {
+  if (FORM_FILE) return FORM_FILE;
+  const r = await fetch(S.settings.formPdf, { cache: 'force-cache' }); if (!r.ok) throw new Error('مش قادر أحمّل الاستمارة');
+  FORM_FILE = new File([await r.blob()], 'استمارة حجز - ' + (S.settings.title || 'المؤتمر') + '.pdf', { type: 'application/pdf' });
+  return FORM_FILE;
+};
+const onlineText = o => decodeURIComponent(onlineWa(o).split('text=')[1]).replace(/📄[^\n]*\n?https?:\/\/\S+\.pdf/, '📄 مرفق استمارة الحجز بتاعتك.');
+async function sendFormPdf(o, btn) {
+  const mark = () => { if (btn) { btn.classList.remove('wa-go'); btn.textContent = '📄 اتبعتله الاستمارة ✓ (ابعت تاني)'; } if (!o.contacted) { o.contacted = true; api('onlineContacted', { code: o.code }).catch(() => {}); } };
+  let f = FORM_FILE;
+  if (!f) { try { f = await loadFormPdf(); } catch (e) { f = null; } }
+  if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f], text: onlineText(o) }); mark(); toast('اختار محادثة ' + o.name.split(' ')[0] + ' في واتساب'); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  // الجهاز مش بيدعم مشاركة الملفات: نحمّل الـ PDF ونفتح المحادثة بالرسالة، وانت ترفق الملف
+  if (f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }
+  window.open(onlineWa(o), '_blank', 'noopener'); mark();
+  toast('الاستمارة اتحمّلت — ارفقها في المحادثة اللي اتفتحت 📎', '');
+}
+const payWa = o => {
+  const t = String(S.settings.payMsg || '').replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
+    .replace(/\{الكود\}/g, o.code || '').replace(/\{المبلغ\}/g, fmt(priceOf(o.bus))).replace(/\{المواصلات\}/g, BUS[o.bus] || '');
+  return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
+};
+const FST = { 'جديد': 'off', 'مستني الدفع': 'waitlist', 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
 function vOnline(m) {
-  m.innerHTML = head('تسجيل الـ Online', 'الشباب اللي سجلوا من فورم «طاليتشو» — أكّد الحجز بعد ما يدفع، فيتنقل للحجوزات وياخد سيريال',
+  loadFormPdf().catch(() => {});
+  m.innerHTML = head('تسجيل الـ Online', 'مرحلتين: ① راجع البطاقة والكارنيه وابعت الاستمارة ← ② بعد الدفع أكّد الحجز فياخد سيريال',
     `<button class="btn" id="onRf">${ico('refresh')}تحديث</button>`) +
-  `<div class="citabs" style="grid-template-columns:repeat(3,1fr)">
-     <button data-t="waiting">مستنيين التأكيد <span id="onW"></span></button>
+  `<div class="citabs" style="grid-template-columns:repeat(4,1fr)">
+     <button data-t="review">① مراجعة <span id="onW"></span></button>
+     <button data-t="pay">② مستني الدفع <span id="onP"></span></button>
      <button data-t="done">اتأكدوا <span id="onD"></span></button>
      <button data-t="all">الكل <span id="onA"></span></button></div>
    <div class="tools" style="margin-top:14px"><div class="search">${ico('search')}<input id="onQ" placeholder="الاسم أو الموبايل أو الكود أو الرقم القومي" value="${esc(ON.q)}"></div></div>
    <div id="onList"><div class="empty"><span class="spin"></span></div></div>`;
   const draw = () => {
     $$('.citabs button', m).forEach(b => b.classList.toggle('on', b.dataset.t === ON.tab));
-    $('#onW').textContent = fmt(ON.list.filter(o => o.waiting).length);
+    $('#onW').textContent = fmt(ON.list.filter(o => o.stage === 'review').length);
+    $('#onP').textContent = fmt(ON.list.filter(o => o.stage === 'pay').length);
     $('#onD').textContent = fmt(ON.list.filter(o => o.confirmed).length);
     $('#onA').textContent = fmt(ON.list.length);
     const q = ON.q.trim().toLowerCase();
-    const rows = ON.list.filter(o => (ON.tab === 'all' || (ON.tab === 'waiting' ? o.waiting : o.confirmed)) &&
+    const rows = ON.list.filter(o => (ON.tab === 'all' || o.stage === ON.tab) &&
       (!q || [o.name, o.phone, o.code, o.nid].some(v => String(v || '').toLowerCase().includes(q))));
     $('#onList').innerHTML = rows.length ? rows.map(o => `<div class="card onc" data-code="${esc(o.code)}">
       <div class="top"><div><b style="font-size:18px">${esc(o.name)}</b> <span class="code">${esc(o.code)}</span>
@@ -1242,9 +1272,12 @@ function vOnline(m) {
         ${o.idCard && /^https:\/\//.test(o.idCard) ? `<a class="btn sm" href="${esc(o.idCard)}" target="_blank" rel="noopener">📄 البطاقة</a>` : ''}
         ${o.uniCard && /^https:\/\//.test(o.uniCard) ? `<a class="btn sm" href="${esc(o.uniCard)}" target="_blank" rel="noopener">📄 الكارنيه</a>` : ''}
         ${o.facebook && /^https:\/\//.test(o.facebook) ? `<a class="btn sm" href="${esc(o.facebook)}" target="_blank" rel="noopener">فيسبوك</a>` : ''}
-        ${/^01\d{9}$/.test(o.phone) ? (o.confirmed ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : `<a class="btn sm ${o.contacted ? '' : 'wa-go'}" data-wa href="${esc(onlineWa(o))}" target="_blank" rel="noopener">💬 ${o.contacted ? 'اتبعتله الاستمارة ✓' : 'ابعت الاستمارة واتساب'}</a>`) : ''}
+        ${/^01\d{9}$/.test(o.phone) && o.stage !== 'pay' ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
+        ${o.stage === 'pay' && /^01\d{9}$/.test(o.phone) ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 افتح محادثته</a><button class="btn sm ${o.contacted ? '' : 'wa-go'}" data-pdf>📄 ${o.contacted ? 'اتبعتله الاستمارة ✓ (ابعت تاني)' : 'ابعتله الاستمارة PDF'}</button>${S.settings.payMsg ? `<a class="btn sm" href="${esc(payWa(o))}" target="_blank" rel="noopener">💳 طريقة الدفع</a>` : ''}` : ''}
         <span style="flex:1"></span>
-        ${o.confirmed || isViewer() ? '' : `${o.status === 'مرفوض' || o.status === 'ملغي' ? '<button class="btn sm" data-a="reopen">↩️ رجّعه للمراجعة</button>' : '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button>'}<button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>✓ تأكيد الحجز</button>`}
+        ${isViewer() ? '' : o.stage === 'review' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="approve">① البطاقة والكارنيه تمام</button>'
+          : o.stage === 'pay' ? `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>② اتدفع — أكّد الحجز</button>`
+          : o.stage === 'rejected' ? '<button class="btn sm" data-a="reopen">↩️ رجّعه للمراجعة</button>' : ''}
       </div></div>`).join('')
       : `<div class="card empty">${ON.tab === 'waiting' ? 'مفيش حد مستني التأكيد' : 'مفيش حاجة هنا'}</div>`;
   };
@@ -1259,10 +1292,18 @@ function vOnline(m) {
   $('#onQ').oninput = e => { ON.q = e.target.value; draw(); };
   $('#onRf').onclick = e => load(e.currentTarget);
   $('#onList').addEventListener('click', async e => {
+    const pf = e.target.closest('[data-pdf]');
+    if (pf) { const o = ON.list.find(x => x.code === pf.closest('.onc').dataset.code); if (o) sendFormPdf(o, pf); return; }
     const w = e.target.closest('[data-wa]');
     if (w) { const o = ON.list.find(x => x.code === w.closest('.onc').dataset.code); if (o && !o.contacted) { o.contacted = true; api('onlineContacted', { code: o.code }).then(() => draw()).catch(() => {}); } return; }
     const a = e.target.closest('button[data-a]'); if (!a) return;
     const o = ON.list.find(x => x.code === a.closest('.onc').dataset.code); if (!o) return;
+    if (a.dataset.a === 'approve') {
+      return busy(a, async () => {
+        try { await api('onlineApprove', { code: o.code }); o.status = 'مستني الدفع'; o.stage = 'pay'; toast('اتنقل لـ «مستني الدفع» — ابعتله الاستمارة'); ON.tab = 'pay'; draw(); load(); }
+        catch (x) { toast(x.message, 'bad'); }
+      });
+    }
     if (a.dataset.a === 'reopen') {
       return busy(a, async () => { try { await api('onlineReopen', { code: o.code }); toast('رجع «جديد» — قرر فيه'); load(); } catch (x) { toast(x.message, 'bad'); } });
     }
@@ -1460,7 +1501,8 @@ function vSettings(m) {
     <div class="card"><h3>ربط فورم «طاليتشو» (تسجيل الـ Online)</h3><p class="small mut" style="margin:-6px 0 14px">افتح شيت الفورم (اللي فيه تاب «التسجيلات») وانسخ الرابط من فوق والصقه هنا. الشيت لازم يكون على نفس حساب Google بتاع السيستم.</p>
       <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label>
       <label class="f" style="margin-top:12px">رابط الاستمارة (PDF) <small>اللي بيتبعت للشاب</small><input name="formPdf" dir="ltr" value="${esc(s.formPdf || '')}"></label>
-      <label class="f" style="margin-top:12px">رسالة الواتساب للأونلاين <small>{الاسم} {الاسم الأول} {الكود} {الاستمارة} بيتحطوا لوحدهم</small><textarea name="onlineMsg" rows="9">${esc(s.onlineMsg || '')}</textarea></label></div>
+      <label class="f" style="margin-top:12px">رسالة الواتساب للأونلاين <small>{الاسم} {الاسم الأول} {الكود} {الاستمارة} بيتحطوا لوحدهم</small><textarea name="onlineMsg" rows="9">${esc(s.onlineMsg || '')}</textarea></label>
+      <label class="f" style="margin-top:12px">رسالة طريقة الدفع <small>زرار «💳 طريقة الدفع» بيظهر لما تكتبها · {الاسم الأول} {المبلغ} {المواصلات} {الكود}</small><textarea name="payMsg" rows="7" placeholder="أهلاً {الاسم الأول} 🙏&#10;استلمنا الاستمارة ✓&#10;قيمة الاشتراك {المبلغ} جنيه ({المواصلات}).&#10;حوّل على: ...&#10;وابعت صورة التحويل هنا عشان نأكد حجزك.">${esc(s.payMsg || '')}</textarea></label></div>
     <div class="card"><h3>الباصات</h3><p class="small mut" style="margin:-6px 0 14px">بيتعمل جدول لكل باص في تاب Bus في الشيت. لو غيّرت العدد أو السعة، اللي ركبوا بيفضلوا متسجلين.</p><div class="grid">
       <label class="f">عدد الباصات<input name="busCount" type="number" min="1" max="30" inputmode="numeric" value="${esc(s.busCount)}"></label>
       <label class="f">السعة لكل باص<input name="busCap" type="number" min="1" max="150" inputmode="numeric" value="${esc(s.busCap)}"></label></div></div>
@@ -1477,7 +1519,7 @@ function vSettings(m) {
     S.regions.forEach(r => { caps[r.k] = Number(d['cap_' + r.k]) || 0; });
     const dioceses = {}; S.regions.forEach(r => { dioceses[r.k] = String(d['dio_' + r.k] || '').split('\n').map(x => x.trim()).filter(Boolean); });
     busy($('#sSave'), async () => {
-      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, formPdf: d.formPdf, onlineMsg: d.onlineMsg, selfReg: $('[name=selfReg]', f).checked, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
+      try { await api('settingsSave', { title: d.title, subtitle: d.subtitle, feeBus: d.feeBus, feeSelf: d.feeSelf, serialStart: d.serialStart, busCount: d.busCount, busCap: d.busCap, formUrl: d.formUrl, formPdf: d.formPdf, onlineMsg: d.onlineMsg, payMsg: d.payMsg, selfReg: $('[name=selfReg]', f).checked, dioceses, open: $('[name=open]', f).checked, caps }); toast('اتحفظت الإعدادات'); await reload(); }
       catch (x) { $('#sm').innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
