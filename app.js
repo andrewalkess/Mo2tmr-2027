@@ -1199,8 +1199,23 @@ async function showSelfReg(code) {
 /* ---------------- تسجيل الـ Online (فورم طاليتشو) ---------------- */
 const ON = { tab: 'review', q: '', list: [] };
 // رسالة الواتساب للأونلاين (من الإعدادات): {الاسم} {الاسم الأول} {الكود} {الاستمارة}
+// آخر ميعاد للاستمارة: بعد يومين من يوم إرسال الرسالة
+const FORM_DAYS = 2;
+const formDeadline = () => {
+  const d = new Date(); d.setDate(d.getDate() + FORM_DAYS);
+  const days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  return days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()];
+};
+const DEADLINE_LINE = '⏰ آخر ميعاد تبعتلنا فيه الاستمارة: يوم {الميعاد}.';
+const withDeadline = t => {
+  if (/\{الميعاد\}/.test(t)) return t;
+  const lines = t.split('\n'), i = lines.findIndex(l => /ابعتها|ابعتهالنا|صوّرها|صورها/.test(l));
+  if (i < 0) return t + '\n\n' + DEADLINE_LINE;
+  lines.splice(i + 1, 0, DEADLINE_LINE); return lines.join('\n');
+};
 const onlineWa = o => {
-  const t = String(S.settings.onlineMsg || '').replace(/\s*[—-]\s*كود الطلب\s*\{الكود\}/g, '').replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
+  const t = withDeadline(String(S.settings.onlineMsg || '')).replace(/\{الميعاد\}/g, formDeadline()).replace(/\s*[—-]\s*كود الطلب\s*\{الكود\}/g, '').replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
     .replace(/\{الكود\}/g, o.code || '').replace(/\{الاستمارة\}/g, S.settings.formPdf || '');
   return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
 };
@@ -1508,7 +1523,7 @@ function vSettings(m) {
     <div class="card"><h3>ربط فورم «طاليتشو» (تسجيل الـ Online)</h3><p class="small mut" style="margin:-6px 0 14px">افتح شيت الفورم (اللي فيه تاب «التسجيلات») وانسخ الرابط من فوق والصقه هنا. الشيت لازم يكون على نفس حساب Google بتاع السيستم.</p>
       <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label>
       <label class="f" style="margin-top:12px">رابط الاستمارة (PDF) <small>اللي بيتبعت للشاب</small><input name="formPdf" dir="ltr" value="${esc(s.formPdf || '')}"></label>
-      <label class="f" style="margin-top:12px">رسالة الواتساب للأونلاين <small>{الاسم} {الاسم الأول} {الكود} {الاستمارة} بيتحطوا لوحدهم</small><textarea name="onlineMsg" rows="9">${esc(s.onlineMsg || '')}</textarea></label>
+      <label class="f" style="margin-top:12px">رسالة الواتساب للأونلاين <small>{الاسم} {الاسم الأول} {الاستمارة} {الميعاد} بيتحطوا لوحدهم</small><textarea name="onlineMsg" rows="9">${esc(s.onlineMsg || '')}</textarea></label>
       <label class="f" style="margin-top:12px">رسالة طريقة الدفع <small>زرار «💳 طريقة الدفع» بيظهر لما تكتبها · {الاسم الأول} {المبلغ} {المواصلات} {الكود}</small><textarea name="payMsg" rows="7" placeholder="أهلاً {الاسم الأول} 🙏&#10;استلمنا الاستمارة ✓&#10;قيمة الاشتراك {المبلغ} جنيه ({المواصلات}).&#10;حوّل على: ...&#10;وابعت صورة التحويل هنا عشان نأكد حجزك.">${esc(s.payMsg || '')}</textarea></label></div>
     <div class="card"><h3>الباصات</h3><p class="small mut" style="margin:-6px 0 14px">بيتعمل جدول لكل باص في تاب Bus في الشيت. لو غيّرت العدد أو السعة، اللي ركبوا بيفضلوا متسجلين.</p><div class="grid">
       <label class="f">عدد الباصات<input name="busCount" type="number" min="1" max="30" inputmode="numeric" value="${esc(s.busCount)}"></label>
