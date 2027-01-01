@@ -329,6 +329,7 @@ function formUpdate_(url, code, upd) {
       set('status', upd.status);
     }
     if (upd.paid) set('paidFlag', true);
+    if (upd.unpaid) { set('paidFlag', false); set('paidAmount', ''); }
     if (upd.contacted) set('contacted', true);
     if (upd.transport) set('transport', upd.transport);
     if (upd.fee !== undefined) set('fee', upd.fee);

@@ -385,7 +385,7 @@ function editBooking(b) {
     const d = formData(f), er = checkForm(d, true);
     if (er) { $('#em', f).innerHTML = `<div class="msg bad">${esc(er)}</div>`; return; }
     busy(e.currentTarget, async () => {
-      try { const r = await api('update', Object.assign(d, { id: b.id })); m.close(); toast('اتحفظت التعديلات'); if (r.promoted) toast('اتأكد حجز ' + r.promoted.name + ' من قائمة الانتظار'); await reload(); }
+      try { const r = await api('update', Object.assign(d, { id: b.id })); m.close(); toast(r.backToPay ? r.name + ' اتشال من الحجوزات ورجع لـ «مستني الدفع» في الأونلاين' : 'اتحفظت التعديلات'); if (r.promoted) toast('اتأكد حجز ' + r.promoted.name + ' من قائمة الانتظار'); await reload(); }
       catch (x) { $('#em', f).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
   };
@@ -1306,7 +1306,7 @@ function vOnline(m) {
           : o.stage === 'pay' ? `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn sm" data-a="formback" title="لو اتنقل بالغلط">↩️ لسه الاستمارة</button><button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>③ اتدفع — أكّد الحجز</button>`
           : o.stage === 'rejected' ? '<button class="btn sm" data-a="reopen">↩️ رجّعه للمراجعة</button>'
           : o.stage === 'done' && o.bookingId ? (() => { const bk = S.bookings.find(x => String(x.id) === String(o.bookingId));
-              return (bk ? `<span class="pill ${bk.status}">${esc(ST[bk.status] || bk.status)}</span><button class="btn sm" data-a="bedit">✏️ تعديل الحجز</button>${bk.status === 'cancelled' ? '<button class="btn sm" data-a="brestore">↩️ استرجاع</button>' : '<button class="btn sm" data-a="bcancel" style="color:var(--bad)">إلغاء الحجز</button>'}` : '<span class="small">الحجز مش موجود في الحجوزات</span>')
+              return (bk ? `<span class="pill ${bk.status}">${esc(ST[bk.status] || bk.status)}</span><button class="btn sm" data-a="bedit">✏️ تعديل الحجز</button>${bk.status === 'cancelled' ? '<button class="btn sm" data-a="brestore">↩️ استرجاع</button>' : '<button class="btn sm" data-a="bcancel" style="color:var(--bad)">إلغاء الحجز</button>'}<button class="btn sm" data-a="unconf" title="يتشال من الحجوزات ويرجع يستنى الدفع">↩️ رجّعه لمستني الدفع</button>` : '<span class="small">الحجز مش موجود في الحجوزات</span>')
                 + (/^01\d{9}$/.test(o.phone) && (!bk || bk.status === 'confirmed') ? `<a class="btn pri" href="${esc(serialWa(Object.assign({}, o, bk ? { bus: bk.bus } : {}), o.bookingId))}" target="_blank" rel="noopener">🎫 ابعتله السيريال واتساب</a>` : ''); })() : ''}
       </div></div>`).join('')
       : `<div class="card empty">${ON.tab === 'waiting' ? 'مفيش حد مستني التأكيد' : 'مفيش حاجة هنا'}</div>`;
@@ -1340,6 +1340,10 @@ function vOnline(m) {
         try { await api('onlineApprove', { code: o.code }); o.status = 'مستني الاستمارة'; o.stage = 'form'; toast('اتنقل لـ «مستني الاستمارة» — ابعتله الاستمارة'); ON.tab = 'form'; draw(); load(); }
         catch (x) { toast(x.message, 'bad'); }
       });
+    }
+    if (a.dataset.a === 'unconf') {
+      if (!confirm(`${o.name}\nهيتشال من الحجوزات (سيريال ${o.bookingId}) ويرجع لـ «③ مستني الدفع».\nمتأكد؟`)) return;
+      return busy(a, async () => { try { await api('onlineUnconfirm', { code: o.code }); toast('رجع لـ «مستني الدفع» واتشال من الحجوزات'); ON.tab = 'pay'; refresh().catch(() => {}); load(); } catch (x) { toast(x.message, 'bad'); } });
     }
     if (/^b(edit|cancel|restore)$/.test(a.dataset.a)) {
       const bk = S.bookings.find(x => String(x.id) === String(o.bookingId)); if (!bk) return toast('الحجز مش موجود', 'bad');

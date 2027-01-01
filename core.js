@@ -54,7 +54,7 @@ var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1, roomLookup: 1, findMe: 1, linkInfo: 1, linkSubmit: 1, linkStatus: 1 };
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', onlineMsg: "أهلاً {الاسم الأول} 🙏\nاستلمنا طلبك لمؤتمر شباب جامعة شتاء 2027 «طالتشو».\n\n📄 دي استمارة الحجز بتاعتك:\n{الاستمارة}\n\nاطبعها واملا بياناتك، واختمها من أبونا الكاهن أو أب الاعتراف، وصوّرها وابعتهالنا هنا.\n⏰ آخر ميعاد تبعتلنا فيه الاستمارة: يوم {الميعاد}.\nوبعدها هنبعتلك طريقة تحويل الفلوس عشان نأكد حجزك.", payMsg: '', formPdf: 'https://andrewalkess.github.io/Mo2tmr-2027/form-single.pdf', selfReg: false, caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReopen:1, onlineContacted:1, onlineApprove:1, onlineStage:1, onlineSetBus:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
+var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReopen:1, onlineContacted:1, onlineApprove:1, onlineStage:1, onlineUnconfirm:1, onlineSetBus:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/\D/g, '');
@@ -172,6 +172,15 @@ function Core(A) {
       if (b.status !== 'cancelled') { var dd = Math.max(0, b.price - b.paid); s.total++; s.due += dd; if (r) r.due += dd; if (BUS[b.bus]) { s[b.bus]++; if (r) r[b.bus]++; } if (b.gender === 'm') s.male++; else if (b.gender === 'f') s.female++; else s.noGender++; }
     });
     return s;
+  }
+  // حجز أونلاين اترجع: يتشال من الحجوزات ومن المؤكدين، ويرجع «مستني الدفع» في شيت الفورم
+  function unconfirmOnline(rec, b, by) {
+    if (b) A.remove('bookings', 'id', b.id);
+    A.remove('online', 'code', rec.code);
+    try { A.formUpdate(settings().formUrl, rec.code, { status: FORM_STATUS.PAY, unpaid: true, note: 'اترجع لمستني الدفع' + (b ? ' — اتشال سيريال ' + b.id : '') }); } catch (e) {}
+    log(by, 'أونلاين: رجع لمستني الدفع (اتشال من الحجوزات)', b ? b.id : rec.code, (b && b.name) || rec.name || '');
+    if (b && b.status === 'confirmed') promote(books(), b.region, by);
+    syncHousing();
   }
   function promote(list, region, by, skipId) {
     // skipId: الحجز اللي الأدمن لسه حاطه بإيده في الانتظار — مايترقاش تاني في نفس اللحظة
@@ -617,6 +626,10 @@ function Core(A) {
       if (!b.gender) b.gender = old.gender || '';
       dup(list, b.phone, old.id);
       var status = STATUS[d.status] ? d.status : old.status;
+      if (status === 'waitlist' && old.status !== 'waitlist') {
+        var orec = A.all('online').filter(function (o) { return String(o.bookingId) === String(old.id); })[0];
+        if (orec) { unconfirmOnline(orec, old, u.username); return { booking: null, backToPay: true, name: old.name }; }
+      }
       var nb = {}; for (var k in old) nb[k] = old[k];
       for (var f in b) { if (String(old[f]) !== String(b[f])) changes.push(f); nb[f] = b[f]; }
       if (status !== old.status) changes.push('status');
@@ -770,6 +783,13 @@ function Core(A) {
       if (r.confirmed) err('الطلب ده اتأكد قبل كده');
       A.formUpdate(settings().formUrl, r.code, { status: FORM_STATUS.FORM, note: 'البطاقة والكارنيه تمام ✓' });
       log(u.username, 'أونلاين: البيانات تمام (مستني الاستمارة)', r.code, r.name);
+      return {};
+    },
+    onlineUnconfirm: function (d, u) {
+      needAdmin(u);
+      var rec = A.all('online').filter(function (o) { return String(o.code) === String(d.code); })[0]; if (!rec) err('الطلب ده مش متأكد');
+      var b = books().filter(function (x) { return String(x.id) === String(rec.bookingId); })[0];
+      unconfirmOnline(rec, b, u.username);
       return {};
     },
     // نقل طلب أونلاين بين «مستني الاستمارة» و«مستني الدفع»
