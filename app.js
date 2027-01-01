@@ -1248,6 +1248,12 @@ const payWa = o => {
     .replace(/\{الكود\}/g, o.code || '').replace(/\{المبلغ\}/g, fmt(priceOf(o.bus))).replace(/\{المواصلات\}/g, BUS[o.bus] || '');
   return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
 };
+const SERIAL_MSG = "أهلاً {الاسم الأول} 🎉\nتم تأكيد حجزك في مؤتمر شباب جامعة شتاء 2027 «طالتشو» ✅\n\n🎫 رقم السيريال بتاعك: {السيريال}\nاحتفظ بالرقم ده، هتحتاجه يوم المؤتمر.\n\n📍 بيت مارمرقس – أبو تلات، العجمي\n📅 من الجمعة 22 يناير لحد الثلاثاء 26 يناير\n🚌 المواصلات: {المواصلات}\n\nمستنيينك 🙏";
+const serialWa = (o, serial) => {
+  const t = (String(S.settings.serialMsg || '').trim() || SERIAL_MSG).replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
+    .replace(/\{السيريال\}/g, serial || '').replace(/\{المواصلات\}/g, BUS[o.bus] || '');
+  return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
+};
 const FST = { 'جديد': 'off', 'مستني الاستمارة': 'waitlist', 'مستني الدفع': 'waitlist', 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
 function vOnline(m) {
   loadFormPdf().catch(() => {});
@@ -1298,7 +1304,8 @@ function vOnline(m) {
         ${isViewer() ? '' : o.stage === 'review' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="approve">① البطاقة والكارنيه تمام</button>'
           : o.stage === 'form' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="formok">② الاستمارة المختومة وصلت ✓</button>'
           : o.stage === 'pay' ? `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn sm" data-a="formback" title="لو اتنقل بالغلط">↩️ لسه الاستمارة</button><button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>③ اتدفع — أكّد الحجز</button>`
-          : o.stage === 'rejected' ? '<button class="btn sm" data-a="reopen">↩️ رجّعه للمراجعة</button>' : ''}
+          : o.stage === 'rejected' ? '<button class="btn sm" data-a="reopen">↩️ رجّعه للمراجعة</button>'
+          : o.stage === 'done' && o.bookingId && /^01\d{9}$/.test(o.phone) ? `<a class="btn pri" href="${esc(serialWa(o, o.bookingId))}" target="_blank" rel="noopener">🎫 ابعتله السيريال واتساب</a>` : ''}
       </div></div>`).join('')
       : `<div class="card empty">${ON.tab === 'waiting' ? 'مفيش حد مستني التأكيد' : 'مفيش حاجة هنا'}</div>`;
   };
@@ -1378,6 +1385,12 @@ function confirmOnline(o, done) {
       try {
         const r = await api('onlineConfirm', Object.assign(d, { code: o.code }));
         md.close(); toast(`✓ ${o.name} — سيريال ${r.booking.id}${r.booking.status === 'waitlist' ? ' (قائمة انتظار)' : ''}`);
+        if (/^01\d{9}$/.test(o.phone) && r.booking.status !== 'waitlist') {
+          const bo = Object.assign({}, o, { bus: d.bus || o.bus });
+          const sm = modal({ title: 'اتأكد الحجز ✓', body: `<div style="text-align:center"><div class="small">${esc(o.name)}</div><div style="font-size:34px;font-weight:800;margin:6px 0">${esc(r.booking.id)}</div><div class="small">ابعتله رسالة التأكيد بالسيريال على الواتساب</div></div>`,
+            foot: `<a class="btn pri wa-go" id="sWa" href="${esc(serialWa(bo, r.booking.id))}" target="_blank" rel="noopener">🎫 ابعتله السيريال واتساب</a><button class="btn" id="sNo">بعدين</button>` });
+          $('#sWa', sm.el).onclick = () => setTimeout(sm.close, 300); $('#sNo', sm.el).onclick = sm.close;
+        }
         refresh().catch(() => {}); done && done();
       } catch (x) { $('#cm', md.el).innerHTML = `<div class="msg bad">${esc(x.message)}</div>`; }
     });
