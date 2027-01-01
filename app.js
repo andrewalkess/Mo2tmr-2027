@@ -1241,8 +1241,10 @@ async function sendFormPdf(o, btn) {
   window.open(onlineWa(o), '_blank', 'noopener'); mark();
   toast('الاستمارة اتحمّلت — ارفقها في المحادثة اللي اتفتحت 📎', '');
 }
+const DEFAULT_PAY_MSG = "أهلاً {الاسم الأول} 🙏\nاستلمنا الاستمارة بتاعتك وكله تمام ✅\nفاضل خطوة أخيرة: دفع الاشتراك عشان نأكد حجزك في مؤتمر «طالتشو».\n\n💰 المبلغ: {المبلغ} جنيه ({المواصلات})\n⏰ آخر ميعاد للدفع: يوم {الميعاد}\n\nتقدر تدفع بأي طريقة من دول:\n\n⬅️ تحويل بنكي — بنك مصر\nباسم: ايريني عادل عطا الله حنا\nرقم الحساب: 7520333000003573\n\n⬅️ انستاباي InstaPay\nhttps://ipn.eg/S/erenyattallah88/instapay/9lpjB2\n\n⬅️ اورانج كاش\n01204814021\n(هنضيف 5 جنيه عمولة سحب، يعني تحوّل {مبلغ الأورانج} جنيه)\n\n📸 بعد ما تحوّل ابعتلنا صورة التحويل هنا عشان نأكد حجزك.";
+const payText = () => String(S.settings.payMsg || '').trim() || DEFAULT_PAY_MSG;
 const payWa = o => {
-  const t = String(S.settings.payMsg || '').replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
+  const t = payText().replace(/\{الميعاد\}/g, formDeadline()).replace(/\{مبلغ الأورانج\}/g, fmt(priceOf(o.bus) + 5)).replace(/\{الاسم الأول\}/g, String(o.name || '').split(/\s+/)[0]).replace(/\{الاسم\}/g, o.name || '')
     .replace(/\{الكود\}/g, o.code || '').replace(/\{المبلغ\}/g, fmt(priceOf(o.bus))).replace(/\{المواصلات\}/g, BUS[o.bus] || '');
   return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
 };
@@ -1288,7 +1290,7 @@ function vOnline(m) {
         ${o.uniCard && /^https:\/\//.test(o.uniCard) ? `<a class="btn sm" href="${esc(o.uniCard)}" target="_blank" rel="noopener">📄 الكارنيه</a>` : ''}
         ${o.facebook && /^https:\/\//.test(o.facebook) ? `<a class="btn sm" href="${esc(o.facebook)}" target="_blank" rel="noopener">فيسبوك</a>` : ''}
         ${/^01\d{9}$/.test(o.phone) && o.stage !== 'pay' ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
-        ${o.stage === 'pay' && /^01\d{9}$/.test(o.phone) ? `<a class="btn sm ${o.contacted ? '' : 'wa-go'}" data-wa href="${esc(onlineWa(o))}" target="_blank" rel="noopener">📄 ${o.contacted ? 'اتبعتله الاستمارة ✓ (ابعت تاني)' : 'ابعتله الاستمارة واتساب'}</a><button class="btn sm" data-pdf title="من قايمة المشاركة — بتختار محادثته بنفسك">📎 ابعتها كملف</button>${S.settings.payMsg ? `<a class="btn sm" href="${esc(payWa(o))}" target="_blank" rel="noopener">💳 طريقة الدفع</a>` : ''}` : ''}
+        ${o.stage === 'pay' && /^01\d{9}$/.test(o.phone) ? `<a class="btn sm ${o.contacted ? '' : 'wa-go'}" data-wa href="${esc(onlineWa(o))}" target="_blank" rel="noopener">📄 ${o.contacted ? 'اتبعتله الاستمارة ✓ (ابعت تاني)' : 'ابعتله الاستمارة واتساب'}</a><button class="btn sm" data-pdf title="من قايمة المشاركة — بتختار محادثته بنفسك">📎 ابعتها كملف</button><a class="btn sm" href="${esc(payWa(o))}" target="_blank" rel="noopener" title="ابعتها بعد ما الاستمارة المختومة توصلك">💳 الاستمارة وصلت؟ ابعتله طريقة الدفع</a>` : ''}
         <span style="flex:1"></span>
         ${isViewer() ? '' : o.stage === 'review' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="approve">① البطاقة والكارنيه تمام</button>'
           : o.stage === 'pay' ? `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>② اتدفع — أكّد الحجز</button>`
@@ -1524,7 +1526,7 @@ function vSettings(m) {
       <label class="f">رابط شيت الفورم<input name="formUrl" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(s.formUrl || '')}"></label>
       <label class="f" style="margin-top:12px">رابط الاستمارة (PDF) <small>اللي بيتبعت للشاب</small><input name="formPdf" dir="ltr" value="${esc(s.formPdf || '')}"></label>
       <label class="f" style="margin-top:12px">رسالة الواتساب للأونلاين <small>{الاسم} {الاسم الأول} {الاستمارة} {الميعاد} بيتحطوا لوحدهم</small><textarea name="onlineMsg" rows="9">${esc(s.onlineMsg || '')}</textarea></label>
-      <label class="f" style="margin-top:12px">رسالة طريقة الدفع <small>زرار «💳 طريقة الدفع» بيظهر لما تكتبها · {الاسم الأول} {المبلغ} {المواصلات} {الكود}</small><textarea name="payMsg" rows="7" placeholder="أهلاً {الاسم الأول} 🙏&#10;استلمنا الاستمارة ✓&#10;قيمة الاشتراك {المبلغ} جنيه ({المواصلات}).&#10;حوّل على: ...&#10;وابعت صورة التحويل هنا عشان نأكد حجزك.">${esc(s.payMsg || '')}</textarea></label></div>
+      <label class="f" style="margin-top:12px">رسالة طريقة الدفع <small>{الاسم الأول} {المبلغ} {المواصلات} {الميعاد} (بعد يومين) {مبلغ الأورانج} (المبلغ + 5) بيتحطوا لوحدهم</small><textarea name="payMsg" rows="7" placeholder="أهلاً {الاسم الأول} 🙏&#10;استلمنا الاستمارة ✓&#10;قيمة الاشتراك {المبلغ} جنيه ({المواصلات}).&#10;حوّل على: ...&#10;وابعت صورة التحويل هنا عشان نأكد حجزك.">${esc(String(s.payMsg || '').trim() || DEFAULT_PAY_MSG)}</textarea></label></div>
     <div class="card"><h3>الباصات</h3><p class="small mut" style="margin:-6px 0 14px">بيتعمل جدول لكل باص في تاب Bus في الشيت. لو غيّرت العدد أو السعة، اللي ركبوا بيفضلوا متسجلين.</p><div class="grid">
       <label class="f">عدد الباصات<input name="busCount" type="number" min="1" max="30" inputmode="numeric" value="${esc(s.busCount)}"></label>
       <label class="f">السعة لكل باص<input name="busCap" type="number" min="1" max="150" inputmode="numeric" value="${esc(s.busCap)}"></label></div></div>
