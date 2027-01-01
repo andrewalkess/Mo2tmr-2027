@@ -49,13 +49,13 @@ var LOG_COLS  = ['at','user','action','target','details'];
 // تسجيل الـ Online = ردود فورم «طاليتشو». السيستم بيقرا شيت «التسجيلات» بتاع الفورم، والأدمن بيأكد بعد الدفع.
 // تاب Online عندنا بيسجل مين اتأكد وخد أنهي سيريال.
 var ONLINE_COLS = ['code','bookingId','confirmedAt','confirmedBy','paid','pay','name','phone'];
-var FORM_STATUS = { NEW: 'جديد', PAY: 'مستني الدفع', ACCEPTED: 'مقبول مبدئياً', CONFIRMED: 'مؤكد', WAITLIST: 'قائمة انتظار', REJECTED: 'مرفوض', DUPLICATE: 'مكرر', CANCELLED: 'ملغي' };
+var FORM_STATUS = { NEW: 'جديد', FORM: 'مستني الاستمارة', PAY: 'مستني الدفع', ACCEPTED: 'مقبول مبدئياً', CONFIRMED: 'مؤكد', WAITLIST: 'قائمة انتظار', REJECTED: 'مرفوض', DUPLICATE: 'مكرر', CANCELLED: 'ملغي' };
 // الحجوزات المؤكدة من الفورم بتتسجل باسم الأدمن المسؤول (بتظهر في تابه وفلوسه). 'online' اسم قديم بيتحول له.
 var ONLINE_OWNER = 'andrew';
 var OLD_ONLINE_USER = 'online';
 var PUBLIC_ACTIONS = { info: 1, login: 1, roomLookup: 1, findMe: 1, linkInfo: 1, linkSubmit: 1, linkStatus: 1 };
 var DEFAULT_SETTINGS = { title: 'مؤتمر الشباب', subtitle: '', open: true, fee: 0, feeBus: 0, feeSelf: 0, serialStart: 1, busCount: 8, busCap: 50, formUrl: '', onlineMsg: "أهلاً {الاسم الأول} 🙏\nاستلمنا طلبك لمؤتمر شباب جامعة شتاء 2027 «طالتشو».\n\n📄 دي استمارة الحجز بتاعتك:\n{الاستمارة}\n\nاطبعها واملا بياناتك، واختمها من أبونا الكاهن أو أب الاعتراف، وصوّرها وابعتهالنا هنا.\n⏰ آخر ميعاد تبعتلنا فيه الاستمارة: يوم {الميعاد}.\nوبعدها هنبعتلك طريقة تحويل الفلوس عشان نأكد حجزك.", payMsg: '', formPdf: 'https://andrewalkess.github.io/Mo2tmr-2027/form-single.pdf', selfReg: false, caps: { cairo: 0, bahary: 0, qebly: 0 } };
-var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReopen:1, onlineContacted:1, onlineApprove:1, onlineSetBus:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
+var WRITE_ACTIONS = { addGroup:1, onlineConfirm:1, onlineReopen:1, onlineContacted:1, onlineApprove:1, onlineStage:1, onlineSetBus:1, onlineReject:1, checkin:1, uncheck:1, add:1, update:1, cancel:1, restore:1, remove:1, userSave:1, userReset:1, password:1, settingsSave:1, login:1, linkSubmit:1, houseLayout:1, houseAssign:1, houseUnassign:1, houseAuto:1, housePublish:1, houseLink:1, houseStaff:1, gatherSave:1, setGender:1, reqConfirm:1, reqReject:1, linkReset:1 };
 
 function coreNormPhone(p) {
   p = String(p == null ? '' : p).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/\D/g, '');
@@ -220,8 +220,8 @@ function Core(A) {
       r.region = dr || (/الإسكندرية|الاسكندرية|البحيرة|القليوبية|المنوفية/.test(r.gov) ? 'bahary' : /القاهرة|الجيزة/.test(r.gov) ? 'cairo' : '');
       if (!dr) r.diocese = r.region === 'cairo' ? 'القاهرة' : /الإسكندرية|الاسكندرية/.test(r.gov) ? 'الاسكندرية' : '';
       // مرحلتين: «مراجعة» (البطاقة والكارنيه) ← «مستني الدفع» (اتبعتله الاستمارة) ← مؤكد
-      r.stage = c ? 'done' : [FORM_STATUS.REJECTED, FORM_STATUS.CANCELLED].indexOf(r.status) >= 0 ? 'rejected' : r.status === FORM_STATUS.PAY ? 'pay' : 'review';
-      r.waiting = r.stage === 'review' || r.stage === 'pay';
+      r.stage = c ? 'done' : [FORM_STATUS.REJECTED, FORM_STATUS.CANCELLED].indexOf(r.status) >= 0 ? 'rejected' : r.status === FORM_STATUS.FORM ? 'form' : r.status === FORM_STATUS.PAY ? 'pay' : 'review';
+      r.waiting = r.stage === 'review' || r.stage === 'form' || r.stage === 'pay';
       return r;
     });
   }
@@ -768,8 +768,19 @@ function Core(A) {
       var items = onlineItems(); if (!items) err('حط رابط شيت الفورم في الإعدادات الأول');
       var r = items.filter(function (x) { return x.code === String(d.code); })[0]; if (!r) err('الطلب مش موجود');
       if (r.confirmed) err('الطلب ده اتأكد قبل كده');
-      A.formUpdate(settings().formUrl, r.code, { status: FORM_STATUS.PAY, note: 'البطاقة والكارنيه تمام ✓' });
-      log(u.username, 'أونلاين: البيانات تمام (مستني الدفع)', r.code, r.name);
+      A.formUpdate(settings().formUrl, r.code, { status: FORM_STATUS.FORM, note: 'البطاقة والكارنيه تمام ✓' });
+      log(u.username, 'أونلاين: البيانات تمام (مستني الاستمارة)', r.code, r.name);
+      return {};
+    },
+    // نقل طلب أونلاين بين «مستني الاستمارة» و«مستني الدفع»
+    onlineStage: function (d, u) {
+      needAdmin(u);
+      var items = onlineItems(); if (!items) err('حط رابط شيت الفورم في الإعدادات الأول');
+      var r = items.filter(function (x) { return x.code === String(d.code); })[0]; if (!r) err('الطلب مش موجود');
+      if (r.confirmed) err('الطلب ده اتأكد قبل كده');
+      var toPay = d.to === 'pay';
+      A.formUpdate(settings().formUrl, r.code, { status: toPay ? FORM_STATUS.PAY : FORM_STATUS.FORM, note: toPay ? 'الاستمارة المختومة وصلت ✓' : 'رجع لمستني الاستمارة' });
+      log(u.username, toPay ? 'أونلاين: الاستمارة وصلت (مستني الدفع)' : 'أونلاين: رجع لمستني الاستمارة', r.code, r.name);
       return {};
     },
     // اتبعتله الاستمارة على الواتساب → «اتواصلنا؟» في شيت الفورم

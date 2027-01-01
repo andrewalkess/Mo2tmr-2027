@@ -1248,14 +1248,15 @@ const payWa = o => {
     .replace(/\{الكود\}/g, o.code || '').replace(/\{المبلغ\}/g, fmt(priceOf(o.bus))).replace(/\{المواصلات\}/g, BUS[o.bus] || '');
   return 'https://wa.me/2' + o.phone + '?text=' + encodeURIComponent(t);
 };
-const FST = { 'جديد': 'off', 'مستني الدفع': 'waitlist', 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
+const FST = { 'جديد': 'off', 'مستني الاستمارة': 'waitlist', 'مستني الدفع': 'waitlist', 'مقبول مبدئياً': 'waitlist', 'قائمة انتظار': 'off', 'مؤكد': 'confirmed', 'مرفوض': 'cancelled', 'مكرر': 'off', 'ملغي': 'cancelled' };
 function vOnline(m) {
   loadFormPdf().catch(() => {});
   m.innerHTML = head('تسجيل الـ Online', 'مرحلتين: ① راجع البطاقة والكارنيه وابعت الاستمارة ← ② بعد الدفع أكّد الحجز فياخد سيريال',
     `<button class="btn" id="onRf">${ico('refresh')}تحديث</button>`) +
   `<div class="citabs" style="grid-template-columns:repeat(4,1fr)">
      <button data-t="review">① مراجعة <span id="onW"></span></button>
-     <button data-t="pay">② مستني الدفع <span id="onP"></span></button>
+     <button data-t="form">② مستني الاستمارة <span id="onF"></span></button>
+     <button data-t="pay">③ مستني الدفع <span id="onP"></span></button>
      <button data-t="done">اتأكدوا <span id="onD"></span></button>
      <button data-t="all">الكل <span id="onA"></span></button></div>
    <div class="tools" style="margin-top:14px"><div class="search">${ico('search')}<input id="onQ" placeholder="الاسم أو الموبايل أو الكود أو الرقم القومي" value="${esc(ON.q)}"></div></div>
@@ -1263,6 +1264,7 @@ function vOnline(m) {
   const draw = () => {
     $$('.citabs button', m).forEach(b => b.classList.toggle('on', b.dataset.t === ON.tab));
     $('#onW').textContent = fmt(ON.list.filter(o => o.stage === 'review').length);
+    $('#onF').textContent = fmt(ON.list.filter(o => o.stage === 'form').length);
     $('#onP').textContent = fmt(ON.list.filter(o => o.stage === 'pay').length);
     $('#onD').textContent = fmt(ON.list.filter(o => o.confirmed).length);
     $('#onA').textContent = fmt(ON.list.length);
@@ -1289,11 +1291,13 @@ function vOnline(m) {
         ${o.idCard && /^https:\/\//.test(o.idCard) ? `<a class="btn sm" href="${esc(o.idCard)}" target="_blank" rel="noopener">📄 البطاقة</a>` : ''}
         ${o.uniCard && /^https:\/\//.test(o.uniCard) ? `<a class="btn sm" href="${esc(o.uniCard)}" target="_blank" rel="noopener">📄 الكارنيه</a>` : ''}
         ${o.facebook && /^https:\/\//.test(o.facebook) ? `<a class="btn sm" href="${esc(o.facebook)}" target="_blank" rel="noopener">فيسبوك</a>` : ''}
-        ${/^01\d{9}$/.test(o.phone) && o.stage !== 'pay' ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
-        ${o.stage === 'pay' && /^01\d{9}$/.test(o.phone) ? `<a class="btn sm ${o.contacted ? '' : 'wa-go'}" data-wa href="${esc(onlineWa(o))}" target="_blank" rel="noopener">📄 ${o.contacted ? 'اتبعتله الاستمارة ✓ (ابعت تاني)' : 'ابعتله الاستمارة واتساب'}</a><button class="btn sm" data-pdf title="من قايمة المشاركة — بتختار محادثته بنفسك">📎 ابعتها كملف</button><a class="btn sm" href="${esc(payWa(o))}" target="_blank" rel="noopener" title="ابعتها بعد ما الاستمارة المختومة توصلك">💳 الاستمارة وصلت؟ ابعتله طريقة الدفع</a>` : ''}
+        ${/^01\d{9}$/.test(o.phone) && o.stage !== 'form' && o.stage !== 'pay' ? `<a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
+        ${o.stage === 'form' && /^01\d{9}$/.test(o.phone) ? `<a class="btn sm ${o.contacted ? '' : 'wa-go'}" data-wa href="${esc(onlineWa(o))}" target="_blank" rel="noopener">📄 ${o.contacted ? 'اتبعتله الاستمارة ✓ (ابعت تاني)' : 'ابعتله الاستمارة واتساب'}</a><button class="btn sm" data-pdf title="من قايمة المشاركة — بتختار محادثته بنفسك">📎 ابعتها كملف</button>` : ''}
+        ${o.stage === 'pay' && /^01\d{9}$/.test(o.phone) ? `<a class="btn sm wa-go" href="${esc(payWa(o))}" target="_blank" rel="noopener">💳 ابعتله طريقة الدفع واتساب</a><a class="btn sm" href="https://wa.me/2${esc(o.phone)}" target="_blank" rel="noopener">💬 افتح محادثته</a>` : ''}
         <span style="flex:1"></span>
         ${isViewer() ? '' : o.stage === 'review' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="approve">① البطاقة والكارنيه تمام</button>'
-          : o.stage === 'pay' ? `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>② اتدفع — أكّد الحجز</button>`
+          : o.stage === 'form' ? '<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn pri" data-a="formok">② الاستمارة المختومة وصلت ✓</button>'
+          : o.stage === 'pay' ? `<button class="btn sm" data-a="rej" style="color:var(--bad)">رفض</button><button class="btn sm" data-a="formback" title="لو اتنقل بالغلط">↩️ لسه الاستمارة</button><button class="btn pri" data-a="ok" ${o.alreadyBooked ? 'disabled' : ''}>③ اتدفع — أكّد الحجز</button>`
           : o.stage === 'rejected' ? '<button class="btn sm" data-a="reopen">↩️ رجّعه للمراجعة</button>' : ''}
       </div></div>`).join('')
       : `<div class="card empty">${ON.tab === 'waiting' ? 'مفيش حد مستني التأكيد' : 'مفيش حاجة هنا'}</div>`;
@@ -1324,7 +1328,15 @@ function vOnline(m) {
     const o = ON.list.find(x => x.code === a.closest('.onc').dataset.code); if (!o) return;
     if (a.dataset.a === 'approve') {
       return busy(a, async () => {
-        try { await api('onlineApprove', { code: o.code }); o.status = 'مستني الدفع'; o.stage = 'pay'; toast('اتنقل لـ «مستني الدفع» — ابعتله الاستمارة'); ON.tab = 'pay'; draw(); load(); }
+        try { await api('onlineApprove', { code: o.code }); o.status = 'مستني الاستمارة'; o.stage = 'form'; toast('اتنقل لـ «مستني الاستمارة» — ابعتله الاستمارة'); ON.tab = 'form'; draw(); load(); }
+        catch (x) { toast(x.message, 'bad'); }
+      });
+    }
+    if (a.dataset.a === 'formok' || a.dataset.a === 'formback') {
+      const toPay = a.dataset.a === 'formok';
+      return busy(a, async () => {
+        try { await api('onlineStage', { code: o.code, to: toPay ? 'pay' : 'form' }); o.status = toPay ? 'مستني الدفع' : 'مستني الاستمارة'; o.stage = toPay ? 'pay' : 'form';
+          toast(toPay ? 'اتنقل لـ «مستني الدفع» — ابعتله طريقة الدفع' : 'رجع لـ «مستني الاستمارة»'); draw(); load(); }
         catch (x) { toast(x.message, 'bad'); }
       });
     }
