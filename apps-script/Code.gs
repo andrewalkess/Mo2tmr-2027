@@ -174,8 +174,9 @@ function Core(A) {
     });
     return s;
   }
-  function promote(list, region, by) {
-    var w = list.filter(function (b) { return b.region === region && b.status === 'waitlist'; })
+  function promote(list, region, by, skipId) {
+    // skipId: الحجز اللي الأدمن لسه حاطه بإيده في الانتظار — مايترقاش تاني في نفس اللحظة
+    var w = list.filter(function (b) { return b.region === region && b.status === 'waitlist' && String(b.id) !== String(skipId || ''); })
                 .sort(function (a, b) { return Number(a.id) - Number(b.id); })[0];
     if (!w || !hasRoom(list, region, null)) return null;
     w.status = 'confirmed'; w.updatedAt = A.now(); w.updatedBy = by;
@@ -632,7 +633,7 @@ function Core(A) {
       A.update('bookings', 'id', old.id, nb);
       log(u.username, 'تعديل حجز', old.id, nb.name + (changes.length ? ' — ' + changes.join('، ') : ''));
       var p = null;
-      if (old.status === 'confirmed' && (status !== 'confirmed' || old.region !== nb.region)) { list = books(); p = promote(list, old.region, u.username); }
+      if (old.status === 'confirmed' && (status !== 'confirmed' || old.region !== nb.region)) { list = books(); p = promote(list, old.region, u.username, old.id); }
       return { booking: nb, promoted: p };
     },
 
